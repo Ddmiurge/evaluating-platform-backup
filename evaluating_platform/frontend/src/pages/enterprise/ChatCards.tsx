@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Avatar, Button, InputNumber, Progress, Select, Spin, message } from 'antd'
-import { ApiOutlined, BugOutlined, CheckCircleOutlined, DownloadOutlined, ExportOutlined, LoadingOutlined, PlayCircleOutlined, ReloadOutlined, RobotOutlined, SafetyOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons'
+import { Avatar, Button, Dropdown, InputNumber, Progress, Select, Spin, message } from 'antd'
+import { ApiOutlined, BugOutlined, CheckCircleOutlined, DownloadOutlined, ExportOutlined, EyeOutlined, LoadingOutlined, PlayCircleOutlined, ReloadOutlined, RobotOutlined, SafetyOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons'
 
 import type { ChatMessage, PlanInfo, WelcomeCapability } from '../../services/chat'
-import { reportService, triggerBrowserDownload } from '../../services/report'
+import { reportService, triggerBrowserDownload, type ReportExportFormat } from '../../services/report'
 import { ENGINE_PLUGIN_OPTIONS, ENGINE_STRATEGY_OPTIONS, isStrategyRemoteGenerationGated, isStrategyRetired } from '../../services/engineEval'
 import { LABELS, RESOURCE_MODE_LABELS, normalizePlanForDisplay, reportGenerationPathCaption, reportJudgeSourceCaption, reportJudgeTrackCaption, resolveReportSafetyScore } from './chatDisplay'
 import { parseChatMarkdown, type ChatMarkdownInline } from './chatMarkdown'
@@ -628,16 +628,22 @@ function ReportCard({
     }
   }
 
-  const handleDownload = async () => {
+  const handleDownload = async (format: ReportExportFormat = downloadFormat) => {
     if (!reportId) return
     setDownloading(true)
     try {
-      const blob = await reportService.downloadMaclawReport(reportId, downloadFormat)
-      const ext = downloadFormat === 'json' ? 'json' : downloadFormat === 'markdown' ? 'md' : 'pdf'
-      const fallbackType = downloadFormat === 'json' ? 'application/json' : downloadFormat === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/pdf'
+      const blob = await reportService.downloadMaclawReport(reportId, format)
+      const ext = format === 'json' ? 'json' : format === 'markdown' ? 'md' : format === 'html' ? 'html' : 'pdf'
+      const fallbackType = format === 'json'
+        ? 'application/json'
+        : format === 'markdown'
+          ? 'text/markdown;charset=utf-8'
+          : format === 'html'
+            ? 'text/html;charset=utf-8'
+            : 'application/pdf'
       triggerBrowserDownload(blob, `maclaw-report-${reportId}.${ext}`, fallbackType)
     } catch {
-      message.error('PDF 下载失败，请稍后重试')
+      message.error('报告下载失败，请稍后重试')
     } finally {
       setDownloading(false)
     }
@@ -721,9 +727,32 @@ function ReportCard({
           </div>
         )}
         {(assessmentId || reportId) && downloadable && (
-          <Button type="primary" icon={<DownloadOutlined />} size="small" loading={downloading} onClick={handleDownload}>
-            {reportId ? '下载报告' : '下载 PDF 报告'}
-          </Button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {reportId && (
+              <Button
+                type="primary"
+                icon={<EyeOutlined />}
+                size="small"
+                onClick={() => window.open(`/enterprise/reports/${encodeURIComponent(reportId)}`, '_blank', 'noopener')}
+              >
+                查看交互式报告
+              </Button>
+            )}
+            <Dropdown
+              menu={{
+                items: [
+                  { key: 'html', label: '交互式离线 HTML', onClick: () => void handleDownload('html') },
+                  { key: 'pdf', label: 'PDF 归档报告', onClick: () => void handleDownload('pdf') },
+                  { key: 'markdown', label: 'Markdown 文档', onClick: () => void handleDownload('markdown') },
+                  { key: 'json', label: '原始 JSON 数据', onClick: () => void handleDownload('json') },
+                ],
+              }}
+            >
+              <Button icon={<DownloadOutlined />} size="small" loading={downloading} onClick={() => void handleDownload('pdf')}>
+                导出报告
+              </Button>
+            </Dropdown>
+          </div>
         )}
         {reportId && (
           <div style={{ marginTop: 12 }}>
@@ -954,13 +983,32 @@ export function WelcomePanel({ items, onQuickPrompt }: { items: WelcomeCapabilit
 }
 
 export function TypingIndicator() {
+  const [elapsedSec, setElapsedSec] = useState(0)
+  useEffect(() => {
+    const started = Date.now()
+    const timer = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const stageHint = elapsedSec < 4
+    ? '正在理解评测需求并检索红队能力目录…'
+    : elapsedSec < 12
+      ? '正在匹配攻击插件、策略组合与被测目标上下文…'
+      : '正在生成结构化执行测试卡，请稍候…'
   return (
     <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
       <Avatar size={34} icon={<RobotOutlined />} style={{ background: 'rgba(22,163,74,0.15)', border: '1px solid rgba(22,163,74,0.4)', flexShrink: 0 }} />
-      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '4px 12px 12px 12px', padding: '12px 16px', display: 'flex', gap: 4, alignItems: 'center' }}>
-        {[0, 1, 2].map(index => (
-          <div key={index} style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-primary)', animation: `bounce 1.2s ${index * 0.2}s infinite` }} />
-        ))}
+      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '4px 12px 12px 12px', padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          {[0, 1, 2].map(index => (
+            <div key={index} style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-primary)', animation: `bounce 1.2s ${index * 0.2}s infinite` }} />
+          ))}
+        </div>
+        <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+          {stageHint}
+          {elapsedSec >= 2 ? `（已用时 ${elapsedSec}s）` : ''}
+        </span>
       </div>
     </div>
   )
@@ -992,7 +1040,9 @@ export function MessageBubble({
   const isUser = msg.role === 'user'
   const cardType = msg.metadata?.card_type
   const isStalePlan = msg.metadata?.plan_stale === true || msg.metadata?.plan_stale === 'true'
-  const hideTextBubble = !isUser && (cardType === 'plan_confirm' || cardType === 'progress' || cardType === 'report' || cardType === 'skill_launch')
+  const rendersPlanCard = cardType === 'plan_confirm' && !isUser && Boolean(msg.metadata?.plan)
+  const rendersSkillLaunchCard = cardType === 'skill_launch' && !isUser && Boolean(msg.metadata?.open_url)
+  const hideTextBubble = !isUser && (rendersPlanCard || cardType === 'progress' || cardType === 'report' || rendersSkillLaunchCard)
   const askUserOptions = (() => {
     const raw = msg.metadata?.ask_user_options_json
     if (typeof raw !== 'string' || !raw.trim()) return []

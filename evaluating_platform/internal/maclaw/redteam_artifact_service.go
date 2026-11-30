@@ -324,6 +324,15 @@ func (s *RedteamArtifactService) ExportReport(ctx context.Context, userID uuid.U
 			ContentType: "application/json; charset=utf-8",
 			Content:     data,
 		}, nil
+	case "html", "htm":
+		content := renderReportHTML(report)
+		return &EvaluationReportExport{
+			ReportID:    report.ID,
+			Format:      "html",
+			Filename:    safeReportFilename(report.ID, "html"),
+			ContentType: "text/html; charset=utf-8",
+			Content:     content,
+		}, nil
 	default:
 		return nil, errors.New("unsupported report export format")
 	}
@@ -498,7 +507,7 @@ func reportFromRecord(record *RedteamReportRecord) EvaluationReport {
 		return EvaluationReport{}
 	}
 	metadata := redteam.SanitizeMetadata(record.Metadata)
-	return EvaluationReport{
+	report := EvaluationReport{
 		ID:         record.ID,
 		InstanceID: record.InstanceID,
 		SessionID:  record.SessionID,
@@ -516,4 +525,6 @@ func reportFromRecord(record *RedteamReportRecord) EvaluationReport {
 		CreatedAt:       record.CreatedAt,
 		UpdatedAt:       record.UpdatedAt,
 	}
+	report.RichView = BuildReportRichView(&report)
+	return report
 }

@@ -141,6 +141,8 @@ export function ChatPage() {
   const activeIdRef = useRef<string | null>(null)
   const streamStopRef = useRef<(() => void) | null>(null)
   const mountedRef = useRef(true)
+  const sessionLoadSeqRef = useRef(0)
+  const jobPollGenRef = useRef(0)
 
   const markSessionRunning = useCallback((sessionId: string, running: boolean) => {
     if (!sessionId) return
@@ -210,23 +212,57 @@ export function ChatPage() {
     if (!run.id) return
     streamStopRef.current?.()
     markSessionRunning(sessionId, true)
+    const loadSeq = sessionLoadSeqRef.current
     streamStopRef.current = chatService.streamRunEvents(
       run.id,
       (eventMessage) => {
-        if (activeIdRef.current !== sessionId) return
+        if (activeIdRef.current !== sessionId || !mountedRef.current) return
+        const normalizedEventMessage = eventMessage.session_id
+          ? eventMessage
+          : { ...eventMessage, session_id: sessionId }
         setMessages(previous => prepareMessagesForDisplay([
-          ...previous.filter(message => message.id !== eventMessage.id),
-          eventMessage,
+          ...previous.filter(message => message.id !== normalizedEventMessage.id),
+          normalizedEventMessage,
         ]))
       },
       async () => {
         streamStopRef.current = null
         markSessionRunning(sessionId, false)
         await loadSessions()
-        if (activeIdRef.current !== sessionId) return
+        if (activeIdRef.current !== sessionId || sessionLoadSeqRef.current !== loadSeq || !mountedRef.current) return
         try {
           const snapshot = await chatService.getSession(sessionId)
-          applySessionSnapshot(snapshot)
+          if (activeIdRef.current !== sessionId || sessionLoadSeqRef.current !== loadSeq || !mountedRef.current) return
+          const snapshotMessages = snapshot.messages || []
+          const snapshotHasReport = snapshotMessages.some(m => m.metadata?.card_type === 'report')
+          if (snapshotHasReport) {
+            applySessionSnapshot(snapshot)
+            return
+          }
+          // Preserve streamed report or local failure/recovery cards if the backend snapshot hasn't caught up yet.
+          setMessages(previous => {
+            const localPreserved = messagesForSession(previous, sessionId).filter(m =>
+              (m.metadata?.card_type === 'report' && Boolean(m.metadata?.report_id))
+              || (m.metadata?.card_type === 'progress' && (m.metadata?.phase === 'failed' || m.metadata?.phase === 'canceled')),
+            )
+            const snapshotIds = new Set(snapshotMessages.map(m => m.id))
+            const snapshotReportIds = new Set(snapshotMessages.map(m => String(m.metadata?.report_id || '')).filter(Boolean))
+            const snapshotJobIds = new Set(snapshotMessages.map(m => String(m.metadata?.job_id || '')).filter(Boolean))
+            const extra = localPreserved.filter(m => {
+              if (snapshotIds.has(m.id)) return false
+              const rid = String(m.metadata?.report_id || '')
+              if (rid && snapshotReportIds.has(rid)) return false
+              const jid = String(m.metadata?.job_id || '')
+              if (jid && snapshotJobIds.has(jid)) return false
+              return true
+            })
+            const merged = [...snapshotMessages, ...extra]
+            const confirmedState = confirmedPlanStateFromMessages(merged)
+            setConfirmedMsgs(confirmedState.confirmedIds)
+            setConfirmedTestCounts(confirmedState.testCounts)
+            markSessionRunning(snapshot.session.id, snapshot.session.state === 'running')
+            return prepareMessagesForDisplay(merged, snapshot.session)
+          })
         } catch {
           // Keep streamed cards visible if final snapshot refresh fails.
         }
@@ -242,8 +278,11 @@ export function ChatPage() {
   const waitForEvaluationJob = useCallback(async (jobId: string, sessionId: string) => {
     const MAX_CONSECUTIVE_POLL_FAILURES = 5
     let consecutivePollFailures = 0
+    jobPollGenRef.current += 1
+    const pollGen = jobPollGenRef.current
+    const isStale = () => activeIdRef.current !== sessionId || !mountedRef.current || jobPollGenRef.current !== pollGen
     for (let attempt = 0; attempt < 650; attempt += 1) {
-      if (activeIdRef.current !== sessionId || !mountedRef.current) return
+      if (isStale()) return
       let job: EvaluationJob
       try {
         job = await chatService.getEvaluationJob(jobId)
@@ -254,7 +293,7 @@ export function ChatPage() {
           await new Promise(resolve => window.setTimeout(resolve, 1000))
           continue
         }
-        if (activeIdRef.current !== sessionId || !mountedRef.current) return
+        if (isStale()) return
         const pollFailureCard = buildEvaluationJobProgressMessage({
           id: jobId,
           kind: 'evaluation.run',
@@ -269,15 +308,14 @@ export function ChatPage() {
         message.error('评测任务状态查询连续失败，请稍后刷新会话重试。')
         return
       }
+      if (isStale()) return
       if (job.status === 'succeeded') {
-        setMessages(previous => prepareMessagesForDisplay(
-          previous.filter(message => message.id !== `job-${jobId}-queued`),
-        ))
         markSessionRunning(sessionId, false)
         await loadSessions()
-        if (activeIdRef.current !== sessionId) return
+        if (isStale()) return
         try {
           const snapshot = await chatService.getSession(sessionId)
+          if (isStale()) return
           applySessionSnapshot(snapshot)
         } catch {
           // Keep the progress card visible if final snapshot refresh fails.
@@ -295,9 +333,10 @@ export function ChatPage() {
             cardJob = job
           }
         }
+        if (isStale()) return
         const card = buildEvaluationJobProgressMessage(cardJob, sessionId, phase)
         setMessages(previous => prepareMessagesForDisplay([
-          ...previous.filter(message => message.id !== card.id),
+          ...previous.filter(message => message.id !== card.id && message.id !== `job-${jobId}-queued`),
           card,
         ]))
         markSessionRunning(sessionId, false)
@@ -405,12 +444,14 @@ export function ChatPage() {
 
   const waitForAssistantReply = useCallback(async (sessionId: string, userMessageId: string) => {
     if (!sessionId || !userMessageId) return
+    const loadSeq = sessionLoadSeqRef.current
     setSendingSessionId(sessionId)
     try {
       for (let attempt = 0; attempt < 60; attempt += 1) {
         await new Promise(resolve => window.setTimeout(resolve, 1500))
-        if (activeIdRef.current !== sessionId || !mountedRef.current) return
+        if (activeIdRef.current !== sessionId || sessionLoadSeqRef.current !== loadSeq || !mountedRef.current) return
         const snapshot = await chatService.getSession(sessionId)
+        if (activeIdRef.current !== sessionId || sessionLoadSeqRef.current !== loadSeq || !mountedRef.current) return
         applySessionSnapshot(snapshot)
         if (pendingAssistantUserMessageId(snapshot.messages) !== userMessageId) {
           await loadSessions()
@@ -432,12 +473,16 @@ export function ChatPage() {
   const openSession = useCallback(async (id: string) => {
     streamStopRef.current?.()
     streamStopRef.current = null
+    jobPollGenRef.current += 1
+    sessionLoadSeqRef.current += 1
+    const loadSeq = sessionLoadSeqRef.current
     shouldStickToBottomRef.current = true
     activeIdRef.current = id
     setActiveId(id)
     setLoadingSessionId(id)
     try {
       const snapshot = await chatService.getSession(id)
+      if (activeIdRef.current !== id || sessionLoadSeqRef.current !== loadSeq || !mountedRef.current) return
       applySessionSnapshot(snapshot)
       const jobId = findRestorableProgressJobId(snapshot.messages || [])
       if (jobId) {
@@ -459,6 +504,8 @@ export function ChatPage() {
   const createSession = useCallback(async () => {
     streamStopRef.current?.()
     streamStopRef.current = null
+    jobPollGenRef.current += 1
+    sessionLoadSeqRef.current += 1
     const session = normalizeSessionTimestamps(await chatService.createSession())
     setSessions(previous => [session, ...previous])
     activeIdRef.current = session.id
@@ -700,9 +747,13 @@ export function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  useEffect(() => () => {
-    mountedRef.current = false
-    streamStopRef.current?.()
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      jobPollGenRef.current += 1
+      streamStopRef.current?.()
+    }
   }, [])
 
   const activeLoading = Boolean(activeId && loadingSessionId === activeId)

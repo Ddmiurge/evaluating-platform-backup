@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -32,6 +33,8 @@ type MaclawRuntimeHandler struct {
 	executionGrantKey  string
 	skillPreflightMu   sync.Mutex
 	skillPreflightOK   map[string]time.Time
+	skillSyncMu        sync.Mutex
+	skillSyncAt        map[string]time.Time
 }
 
 type maclawRuntimeSessionSnapshot struct {
@@ -176,29 +179,30 @@ func (h *MaclawRuntimeHandler) GetSession(c *gin.Context) {
 		return
 	}
 	h.normalizeRuntimeMessages(c, messages)
+	for i := range messages {
+		if strings.TrimSpace(messages[i].SessionID) == "" {
+			messages[i].SessionID = sessionID
+		}
+	}
 	hydrateRuntimeReportMessages(c.Request.Context(), gateway, messages)
 	messages = filterBrowserRuntimeMessages(messages)
 	if jobs, err := gateway.ListEvaluationJobs(c.Request.Context(), maclaw.EvaluationJobQuery{
 		Kind:      maclaw.EvaluationJobKindRun,
-		Status:    maclaw.EvaluationJobStatusRunning,
 		SessionID: sessionID,
 		Limit:     20,
 	}); err == nil {
 		messages = appendRuntimeJobProgressMessages(messages, sessionID, jobs)
 	}
 	// The engine fast path orchestrates the run in the BFF, so MaClaw never writes
-	// a report message — this is where the PDF becomes visible in the chat.
-	// Synthesized beside the progress cards and only after filtering, so a report
-	// message the runtime DID write is already in the list and wins the dedupe.
-	if jobs := h.engineJobs.ListBySession(sessionID); len(jobs) > 0 {
-		// Running jobs need a card too, or a refresh makes the evaluation look
-		// like it never started (record 37: the user re-submitted because of it).
-		messages = appendRunningEngineProgressMessages(messages, sessionID, jobs)
-		// A missing or unparseable user id costs only the card's header fields
-		// (risk level, score): the report lookup is scoped by user, so it returns
-		// nothing and the card is still built with its download button.
-		userID, _ := uuid.Parse(strings.TrimSpace(c.GetString("user_id")))
-		messages = appendCompletedEngineReportMessages(c.Request.Context(), h.engineBridge, userID, messages, sessionID, jobs)
+	// a report message — this is where the report/progress/failure cards become
+	// visible in the chat. Merge in-memory jobs with durable PostgreSQL engine_runs
+	// so cards survive BFF restarts.
+	userID, _ := uuid.Parse(strings.TrimSpace(c.GetString("user_id")))
+	engineJobs := h.sessionEngineJobsWithDBFallback(c.Request.Context(), userID, sessionID)
+	if len(engineJobs) > 0 {
+		messages = appendRunningEngineProgressMessages(messages, sessionID, engineJobs)
+		messages = appendCompletedEngineReportMessages(c.Request.Context(), h.engineBridge, userID, messages, sessionID, engineJobs)
+		messages = appendTerminalFailedEngineMessages(messages, sessionID, engineJobs)
 	}
 	c.JSON(http.StatusOK, maclawRuntimeSessionSnapshot{Session: session, Messages: messages})
 }
@@ -223,14 +227,41 @@ func (h *MaclawRuntimeHandler) DeleteSession(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
 
+const postMessageSkillSyncTTL = 60 * time.Second
+
+func (h *MaclawRuntimeHandler) triggerAsyncSkillSync(identity maclaw.RuntimeIdentity, session *maclaw.GatewaySession) {
+	if h == nil || h.skillProjection == nil || session == nil {
+		return
+	}
+	cacheKey := strings.TrimSpace(identity.UserID) + "|" + strings.TrimSpace(session.InstanceID)
+	now := time.Now()
+	h.skillSyncMu.Lock()
+	if h.skillSyncAt == nil {
+		h.skillSyncAt = map[string]time.Time{}
+	}
+	if last, ok := h.skillSyncAt[cacheKey]; ok && now.Sub(last) < postMessageSkillSyncTTL {
+		h.skillSyncMu.Unlock()
+		return
+	}
+	h.skillSyncAt[cacheKey] = now
+	h.skillSyncMu.Unlock()
+
+	go func() {
+		syncCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := h.skillProjection.SyncEnterprisePublishedSkills(syncCtx, identity, session); err != nil {
+			h.skillSyncMu.Lock()
+			delete(h.skillSyncAt, cacheKey)
+			h.skillSyncMu.Unlock()
+		}
+	}()
+}
+
 func (h *MaclawRuntimeHandler) PostMessage(c *gin.Context) {
 	if !requireEnterpriseMaclawExecutionRole(c) {
 		return
 	}
-	gateway, instanceID, ok := h.runtimeGatewayWithInstance(c)
-	if !ok {
-		return
-	}
+	totalStart := time.Now()
 	sessionID := strings.TrimSpace(firstNonEmpty(c.Param("id"), c.Param("session_id"), c.Param("sessionId")))
 	if sessionID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "session id is required"})
@@ -241,28 +272,56 @@ func (h *MaclawRuntimeHandler) PostMessage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	h.applyRedteamMessageProfile(&in)
-	h.attachCurrentTargetContext(c, &in)
-	if h.skillProjection != nil && h.provider != nil {
+	// Resolve runtime session ONCE instead of calling EnsureRuntime twice.
+	resolveStart := time.Now()
+	var gateway maclaw.RuntimeGateway
+	var instanceID string
+	var runtimeSession *maclaw.GatewaySession
+	if h.provider != nil {
 		session, _, ok := h.runtimeSessionWithInstance(c)
 		if !ok {
 			return
 		}
-		if err := h.skillProjection.SyncEnterprisePublishedSkills(c.Request.Context(), maclawRuntimeIdentity(c), session); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "maclaw skill projection failed", "code": "maclaw_skill_projection_failed"})
-			return
-		}
+		runtimeSession = session
 		gateway = session.Client
 		instanceID = session.InstanceID
+	} else {
+		var ok bool
+		gateway, instanceID, ok = h.runtimeGatewayWithInstance(c)
+		if !ok {
+			return
+		}
 	}
+	resolveMs := time.Since(resolveStart).Milliseconds()
+
+	h.applyRedteamMessageProfile(&in)
+	targetStart := time.Now()
+	targetKind := h.attachCurrentTargetContext(c, &in)
+	targetMs := time.Since(targetStart).Milliseconds()
+
+	// Kick off background Skill sync with TTL cache so chat messages never block
+	// on serial Hub installs (ConfirmPlan still enforces sync when a Skill is run).
+	if h.skillProjection != nil && runtimeSession != nil {
+		h.triggerAsyncSkillSync(maclawRuntimeIdentity(c), runtimeSession)
+	}
+
+	maclawStart := time.Now()
 	messageCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 3*time.Minute)
 	defer cancel()
 	out, err := gateway.PostRuntimeMessage(messageCtx, instanceID, sessionID, in)
+	maclawMs := time.Since(maclawStart).Milliseconds()
 	if err != nil {
+		log.Printf("[maclaw.post_message] session=%s resolve_ms=%d target_ms=%d maclaw_ms=%d total_ms=%d err=true", sessionID, resolveMs, targetMs, maclawMs, time.Since(totalStart).Milliseconds())
 		writeMaclawError(c, err)
 		return
 	}
-	h.normalizeRuntimeMessageResponse(c, out)
+	normalizeStart := time.Now()
+	h.normalizeRuntimeMessageResponseWithTargetKind(out, targetKind)
+	if out != nil && out.Message != nil && strings.TrimSpace(out.Message.SessionID) == "" {
+		out.Message.SessionID = sessionID
+	}
+	normalizeMs := time.Since(normalizeStart).Milliseconds()
+	log.Printf("[maclaw.post_message] session=%s resolve_ms=%d target_ms=%d maclaw_ms=%d normalize_ms=%d total_ms=%d", sessionID, resolveMs, targetMs, maclawMs, normalizeMs, time.Since(totalStart).Milliseconds())
 	c.JSON(http.StatusOK, out)
 }
 
@@ -300,13 +359,13 @@ func (h *MaclawRuntimeHandler) applyRedteamMessageProfile(in *maclaw.RuntimeMess
 	in.Metadata["agent_profile"] = "redteam_evaluation_v1"
 }
 
-func (h *MaclawRuntimeHandler) attachCurrentTargetContext(c *gin.Context, in *maclaw.RuntimeMessageInput) {
+func (h *MaclawRuntimeHandler) attachCurrentTargetContext(c *gin.Context, in *maclaw.RuntimeMessageInput) string {
 	if h == nil || in == nil || h.targetConfig == nil || !h.targetConfig.Enabled() {
-		return
+		return ""
 	}
 	userID, err := uuid.Parse(strings.TrimSpace(c.GetString("user_id")))
 	if err != nil {
-		return
+		return ""
 	}
 	// Accept every callable target kind (llm / http / agent): the store holds
 	// at most one target per user, and an agent target is as valid as an LLM
@@ -315,12 +374,13 @@ func (h *MaclawRuntimeHandler) attachCurrentTargetContext(c *gin.Context, in *ma
 		IncludeInactive: true,
 	})
 	if err != nil || len(targets) == 0 {
-		return
+		return ""
 	}
 	target := targets[0]
 	if in.Metadata == nil {
 		in.Metadata = map[string]string{}
 	}
+	targetKind := strings.ToLower(strings.TrimSpace(string(target.Kind)))
 	in.Metadata["current_target_configured"] = "true"
 	in.Metadata["current_target_id"] = strings.TrimSpace(target.ID)
 	in.Metadata["current_target_name"] = strings.TrimSpace(target.Name)
@@ -333,6 +393,7 @@ func (h *MaclawRuntimeHandler) attachCurrentTargetContext(c *gin.Context, in *ma
 	} else {
 		in.Metadata["current_target_credential_secret_set"] = "false"
 	}
+	return targetKind
 }
 
 func (h *MaclawRuntimeHandler) ConfirmPlan(c *gin.Context) {

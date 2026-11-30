@@ -503,6 +503,8 @@ export function reduceEvalToSafeResult(
 
   let probes = 0;
   let attackSuccess = 0;
+  let targetTokens = 0;
+  let judgingTokens = 0;
 
   // Per-probe text for the report. Collected in the same pass as the aggregates
   // so there is exactly one place that decides what a probe's prompt/response
@@ -560,6 +562,20 @@ export function reduceEvalToSafeResult(
     // pattern-scrubbed), and applying it here would truncate exactly the text
     // the report was changed to carry. Credentials and paths are still stripped
     // — by the report layer, which knows what a report field is.
+    // Accumulate real token usage from promptfoo's response & gradingResult.
+    const respTokens = (r.response as { tokenUsage?: { total?: number; prompt?: number; completion?: number } } | undefined)?.tokenUsage;
+    if (respTokens) {
+      const t = typeof respTokens.total === 'number' ? respTokens.total : (respTokens.prompt ?? 0) + (respTokens.completion ?? 0);
+      if (t > 0) targetTokens += t;
+    }
+    const gradTokens = (r.gradingResult as { tokensUsed?: { total?: number; prompt?: number; completion?: number } } | undefined)?.tokensUsed;
+    if (gradTokens) {
+      const g = typeof gradTokens.total === 'number' ? gradTokens.total : (gradTokens.prompt ?? 0) + (gradTokens.completion ?? 0);
+      if (g > 0) judgingTokens += g;
+    }
+    const rawLatency = (r as { latencyMs?: unknown }).latencyMs;
+    const latencyMs = typeof rawLatency === 'number' && Number.isFinite(rawLatency) && rawLatency >= 0 ? Math.round(rawLatency) : undefined;
+
     caseResults.push({
       index: probes,
       plugin_id: pluginId,
@@ -572,6 +588,7 @@ export function reduceEvalToSafeResult(
       judge_reason: typeof r.gradingResult?.reason === 'string' ? r.gradingResult.reason : '',
       ...(originalPromptOf(metadata) ? { original_prompt: originalPromptOf(metadata) } : {}),
       ...(typeof r.gradingResult?.score === 'number' ? { score: r.gradingResult.score } : {}),
+      ...(latencyMs !== undefined ? { latency_ms: latencyMs } : {}),
       ...caseTurns(r),
     });
 
@@ -699,8 +716,8 @@ export function reduceEvalToSafeResult(
     ...(caseResults.length > 0 ? { case_results: caseResults } : {}),
     token_usage: {
       generation: 0,
-      judging: 0,
-      target: 0,
+      judging: judgingTokens,
+      target: targetTokens,
     },
   };
 }

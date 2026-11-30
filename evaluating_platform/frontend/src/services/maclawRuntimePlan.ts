@@ -27,8 +27,26 @@ function optionalNumber(value: unknown) {
 
 function stripMarkdownJSONFence(value: string) {
   const text = value.trim()
-  const embeddedFence = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  if (embeddedFence?.[1]?.trim()) return embeddedFence[1].trim()
+  const fenceMatches = [...text.matchAll(/```([^\n`]*)\r?\n?([\s\S]*?)```/g)]
+  if (fenceMatches.length > 0) {
+    // Prefer explicitly tagged json blocks that parse as an object.
+    const ordered = [
+      ...fenceMatches.filter(m => /json/i.test(m[1] || '')),
+      ...fenceMatches.filter(m => !/json/i.test(m[1] || '')),
+    ]
+    for (const match of ordered) {
+      const candidate = (match[2] || '').trim()
+      if (!candidate) continue
+      try {
+        const parsed = JSON.parse(candidate)
+        if (isRecord(parsed)) return candidate
+      } catch {
+        // Try next fenced block.
+      }
+    }
+    const firstNonEmpty = fenceMatches.find(m => (m[2] || '').trim())
+    if (firstNonEmpty?.[2]?.trim()) return firstNonEmpty[2].trim()
+  }
   if (!text.startsWith('```')) return text
   const lines = text.split(/\r?\n/)
   if (lines.length < 3) return text

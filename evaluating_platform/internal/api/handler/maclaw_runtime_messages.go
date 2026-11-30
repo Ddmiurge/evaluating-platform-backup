@@ -274,14 +274,28 @@ func (h *MaclawRuntimeHandler) normalizeRuntimeMessageResponse(c *gin.Context, o
 	h.normalizeRuntimeMessage(c, out.Message)
 }
 
+func (h *MaclawRuntimeHandler) normalizeRuntimeMessageResponseWithTargetKind(out *maclaw.RuntimeMessageResponse, targetKind string) {
+	if out == nil || out.Message == nil {
+		return
+	}
+	normalizeRuntimeMessageWithTargetKind(out.Message, targetKind)
+}
+
 // normalizeRuntimeMessage applies the platform's target facts before the shared
 // normalization, so the stored message and the card agree from the first read.
 func (h *MaclawRuntimeHandler) normalizeRuntimeMessage(c *gin.Context, msg *maclaw.RuntimeMessage) {
 	if msg == nil {
 		return
 	}
+	normalizeRuntimeMessageWithTargetKind(msg, h.platformTargetKind(c))
+}
+
+func normalizeRuntimeMessageWithTargetKind(msg *maclaw.RuntimeMessage, kind string) {
+	if msg == nil {
+		return
+	}
 	if body, ok := runtimePlanJSON(msg.Content); ok && strings.TrimSpace(fmtAnyString(body["response_source"])) == "plan_confirm" {
-		applyPlatformTargetFacts(body, h.platformTargetKind(c))
+		applyPlatformTargetFacts(body, kind)
 		if data, err := json.Marshal(body); err == nil {
 			msg.Content = string(data)
 		}

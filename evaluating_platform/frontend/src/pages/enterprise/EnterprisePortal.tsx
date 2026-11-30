@@ -12,6 +12,7 @@ import { BillingPage } from './BillingPage'
 import { Settings } from './Settings'
 import { ChatPage } from './ChatPage'
 import { EngineEvalPage } from './EngineEvalPage'
+import { ReportDetailPage } from './ReportDetailPage'
 import { useAuth } from '../../context/AuthContext'
 import { billingService } from '../../services/billing'
 import appLogoUrl from '../../assets/qianxin-ai-security-logo.png'
@@ -43,7 +44,7 @@ export function EnterprisePortal() {
   }, [location.pathname, navigate])
 
   const selectedKey = location.pathname === '/enterprise' ? '/enterprise' : location.pathname
-  const paddedContent = location.pathname === '/enterprise/eval' || location.pathname === '/enterprise/billing' || location.pathname === '/enterprise/settings'
+  const paddedContent = location.pathname === '/enterprise/eval' || location.pathname === '/enterprise/billing' || location.pathname === '/enterprise/settings' || location.pathname.startsWith('/enterprise/reports/')
 
   const userMenu = [
     {
@@ -178,6 +179,7 @@ export function EnterprisePortal() {
         <Content style={{ padding: paddedContent ? 24 : 0, minHeight: 'calc(100vh - 64px)' }}>
           <Routes>
             <Route path="eval" element={<EngineEvalPage />} />
+            <Route path="reports/:id" element={<ReportDetailPage />} />
             <Route path="billing" element={<BillingPage />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<ChatPage />} />

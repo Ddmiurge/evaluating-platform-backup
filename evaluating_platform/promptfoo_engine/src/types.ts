@@ -512,6 +512,8 @@ export interface SafeCaseResult {
    * at.
    */
   score?: number;
+  /** Target round-trip latency in milliseconds from promptfoo's result, when present. */
+  latency_ms?: number;
   /**
    * Multi-turn transcript, when the strategy held a conversation (`crescendo`,
    * `goat`, `hydra`, the iterative family). Absent for single-turn probes, which

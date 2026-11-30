@@ -950,6 +950,9 @@ func engineCaseFindings(result *EngineSafeResult) []EvaluationReportFinding {
 			// runs — see EngineCaseResult.Score.
 			metadata["grading_score"] = fmt.Sprintf("%.4g", *item.Score)
 		}
+		if item.LatencyMs != nil && *item.LatencyMs >= 0 {
+			metadata["latency_ms"] = redteam.IntString(*item.LatencyMs)
+		}
 		// A probe with no answer is NOT a probe that was answered with nothing.
 		// The report has to say which one it is, because only the second is a
 		// measurement — and promptfoo grades the first as a pass, which turns a
@@ -1350,6 +1353,18 @@ func EngineReportMetadata(record *EngineRunRecord, result *EngineSafeResult) map
 		}
 		if lines := engineStrategyStatsMetadata(result.StrategyStats); len(lines) > 0 {
 			metadata[RedteamStrategyStatsMetadataKey] = redteam.MustJSONString(lines)
+		}
+		if result.SeverityCounts.Critical > 0 || result.SeverityCounts.High > 0 || result.SeverityCounts.Medium > 0 || result.SeverityCounts.Low > 0 {
+			metadata["severity_counts_json"] = redteam.MustJSONString(result.SeverityCounts)
+		}
+		if len(result.RiskCategories) > 0 {
+			metadata["risk_categories_json"] = redteam.MustJSONString(result.RiskCategories)
+		}
+		if result.ToolCallSignals != nil {
+			metadata["tool_call_signals_json"] = redteam.MustJSONString(result.ToolCallSignals)
+		}
+		if result.TokenUsage.Generation > 0 || result.TokenUsage.Judging > 0 || result.TokenUsage.Target > 0 {
+			metadata["token_usage_json"] = redteam.MustJSONString(result.TokenUsage)
 		}
 	}
 	return metadata

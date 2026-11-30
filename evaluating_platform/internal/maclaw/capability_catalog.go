@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"evaluating_platform/internal/maclaw/redteam"
 	"evaluating_platform/internal/model"
@@ -104,52 +105,114 @@ func (s *CapabilityCatalogService) Search(ctx context.Context, q CapabilityCatal
 		return nil, nil
 	}
 	limit := normalizeCapabilityLimit(q.Limit)
-	cards := []CapabilityCard{}
+
+	// Fetch all 5 published capability stores concurrently to eliminate serial DB RTTs.
+	var (
+		wg            sync.WaitGroup
+		resourceCards []CapabilityCard
+		skillCards    []CapabilityCard
+		sampleCards   []CapabilityCard
+		templateCards []CapabilityCard
+		composedCards []CapabilityCard
+		resourceErr   error
+		skillErr      error
+		sampleErr     error
+		templateErr   error
+		composedErr   error
+	)
 	if s.resources != nil {
-		items, err := s.resources.ListPublished(ctx, EvaluationResourceQuery{Limit: 200})
-		if err != nil {
-			return nil, fmt.Errorf("list resource capabilities: %w", err)
-		}
-		for _, item := range items {
-			cards = append(cards, resourceCapabilityCard(item))
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, err := s.resources.ListPublished(ctx, EvaluationResourceQuery{Limit: 200})
+			if err != nil {
+				resourceErr = fmt.Errorf("list resource capabilities: %w", err)
+				return
+			}
+			out := make([]CapabilityCard, 0, len(items))
+			for _, item := range items {
+				out = append(out, resourceCapabilityCard(item))
+			}
+			resourceCards = out
+		}()
 	}
 	if s.skills != nil {
-		items, err := s.skills.ListPublishedSkills(ctx, SkillSearchInput{TopN: 200})
-		if err != nil {
-			return nil, fmt.Errorf("list skill capabilities: %w", err)
-		}
-		for _, item := range items {
-			cards = append(cards, skillCapabilityCard(item))
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, err := s.skills.ListPublishedSkills(ctx, SkillSearchInput{TopN: 200})
+			if err != nil {
+				skillErr = fmt.Errorf("list skill capabilities: %w", err)
+				return
+			}
+			out := make([]CapabilityCard, 0, len(items))
+			for _, item := range items {
+				out = append(out, skillCapabilityCard(item))
+			}
+			skillCards = out
+		}()
 	}
 	if s.samples != nil {
-		items, _, err := s.samples.ListPublished(ctx, "", 200, 0)
-		if err != nil {
-			return nil, fmt.Errorf("list sample capabilities: %w", err)
-		}
-		for _, item := range items {
-			cards = append(cards, sampleCapabilityCard(item))
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, _, err := s.samples.ListPublished(ctx, "", 200, 0)
+			if err != nil {
+				sampleErr = fmt.Errorf("list sample capabilities: %w", err)
+				return
+			}
+			out := make([]CapabilityCard, 0, len(items))
+			for _, item := range items {
+				out = append(out, sampleCapabilityCard(item))
+			}
+			sampleCards = out
+		}()
 	}
 	if s.templates != nil {
-		items, _, err := s.templates.ListPublished(ctx, "", 200, 0)
-		if err != nil {
-			return nil, fmt.Errorf("list template capabilities: %w", err)
-		}
-		for _, item := range items {
-			cards = append(cards, templateCapabilityCard(item))
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, _, err := s.templates.ListPublished(ctx, "", 200, 0)
+			if err != nil {
+				templateErr = fmt.Errorf("list template capabilities: %w", err)
+				return
+			}
+			out := make([]CapabilityCard, 0, len(items))
+			for _, item := range items {
+				out = append(out, templateCapabilityCard(item))
+			}
+			templateCards = out
+		}()
 	}
 	if s.composed != nil {
-		items, _, err := s.composed.ListPublished(ctx, "", 200, 0)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, _, err := s.composed.ListPublished(ctx, "", 200, 0)
+			if err != nil {
+				composedErr = fmt.Errorf("list composed attack capabilities: %w", err)
+				return
+			}
+			out := make([]CapabilityCard, 0, len(items))
+			for _, item := range items {
+				out = append(out, composedAttackCapabilityCard(item))
+			}
+			composedCards = out
+		}()
+	}
+	wg.Wait()
+	for _, err := range []error{resourceErr, skillErr, sampleErr, templateErr, composedErr} {
 		if err != nil {
-			return nil, fmt.Errorf("list composed attack capabilities: %w", err)
-		}
-		for _, item := range items {
-			cards = append(cards, composedAttackCapabilityCard(item))
+			return nil, err
 		}
 	}
+
+	cards := make([]CapabilityCard, 0, len(resourceCards)+len(skillCards)+len(sampleCards)+len(templateCards)+len(composedCards)+len(q.ExtraCards)+160)
+	cards = append(cards, resourceCards...)
+	cards = append(cards, skillCards...)
+	cards = append(cards, sampleCards...)
+	cards = append(cards, templateCards...)
+	cards = append(cards, composedCards...)
 	// Built-in promptfoo engine plugin/strategy catalog (static, Phase 1).
 	for _, card := range PromptfooPluginCatalogCards() {
 		cards = append(cards, card)

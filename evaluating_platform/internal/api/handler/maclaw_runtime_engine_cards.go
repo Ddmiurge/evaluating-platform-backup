@@ -28,14 +28,16 @@ func appendRuntimeJobProgressMessages(messages []maclaw.RuntimeMessage, sessionI
 		if strings.TrimSpace(job.ID) == "" || existing[job.ID] {
 			continue
 		}
-		if job.Status != maclaw.EvaluationJobStatusRunning && job.Status != maclaw.EvaluationJobStatusPending {
+		isActive := job.Status == maclaw.EvaluationJobStatusRunning || job.Status == maclaw.EvaluationJobStatusPending
+		isTerminalFailed := job.Status == maclaw.EvaluationJobStatusFailed || job.Status == maclaw.EvaluationJobStatusCanceled
+		if !isActive && !isTerminalFailed {
 			continue
 		}
 		progress := job.Progress
 		if progress != nil && strings.TrimSpace(progress.SessionID) != "" && strings.TrimSpace(progress.SessionID) != sessionID {
 			continue
 		}
-		if !jobWasTriggeredByConfirmedPlan(messages, job) {
+		if !jobWasTriggeredByConfirmedPlan(messages, sessionID, job) {
 			continue
 		}
 		createdAt := job.CreatedAt
@@ -48,9 +50,18 @@ func appendRuntimeJobProgressMessages(messages []maclaw.RuntimeMessage, sessionI
 		runID := job.ID
 		phase := string(job.Status)
 		statusText := "评估任务正在执行，请稍候。"
+		if job.Status == maclaw.EvaluationJobStatusFailed {
+			phase = "failed"
+			statusText = firstNonEmpty(job.Error, "评测任务未能完成，请稍后重试。")
+		} else if job.Status == maclaw.EvaluationJobStatusCanceled {
+			phase = "canceled"
+			statusText = firstNonEmpty(job.Error, "评测任务已取消。")
+		}
 		if progress != nil {
 			runID = firstNonEmpty(progress.RunID, runID)
-			phase = firstNonEmpty(progress.Phase, progress.Step, phase)
+			if isActive {
+				phase = firstNonEmpty(progress.Phase, progress.Step, phase)
+			}
 			statusText = firstNonEmpty(progress.StatusText, statusText)
 		}
 		metadata := map[string]string{
@@ -75,6 +86,18 @@ func appendRuntimeJobProgressMessages(messages []maclaw.RuntimeMessage, sessionI
 			}
 			if strings.TrimSpace(progress.CurrentStage) != "" {
 				metadata["current_stage"] = progress.CurrentStage
+			}
+			if strings.TrimSpace(progress.RecoveryAction) != "" {
+				metadata["recovery_action"] = strings.TrimSpace(progress.RecoveryAction)
+			}
+			if strings.TrimSpace(progress.RecoveryStrategy) != "" {
+				metadata["recovery_strategy"] = strings.TrimSpace(progress.RecoveryStrategy)
+			}
+			if progress.RestartInterrupted {
+				metadata["restart_interrupted"] = "true"
+			}
+			if progress.CanResume {
+				metadata["can_resume"] = "true"
 			}
 		}
 		messages = append(messages, maclaw.RuntimeMessage{
@@ -332,17 +355,165 @@ func insertMessageAfterID(messages []maclaw.RuntimeMessage, anchorID string, car
 	return append(messages, card)
 }
 
-func jobWasTriggeredByConfirmedPlan(messages []maclaw.RuntimeMessage, job maclaw.EvaluationJob) bool {
+// sessionEngineJobsWithDBFallback merges live in-memory engine jobs with
+// persisted PostgreSQL engine_runs for the session so progress, report, and
+// failure cards survive BFF restarts.
+func (h *MaclawRuntimeHandler) sessionEngineJobsWithDBFallback(ctx context.Context, userID uuid.UUID, sessionID string) []*maclaw.PlatformEngineJob {
+	memJobs := h.engineJobs.ListBySession(sessionID)
+	if h.engineRunService == nil || userID == uuid.Nil || strings.TrimSpace(sessionID) == "" {
+		return memJobs
+	}
+	records, err := h.engineRunService.List(ctx, userID, sessionID, 20)
+	if err != nil || len(records) == 0 {
+		return memJobs
+	}
+	seenJobID := make(map[string]bool, len(memJobs))
+	seenRunID := make(map[string]bool, len(memJobs))
+	out := make([]*maclaw.PlatformEngineJob, 0, len(memJobs)+len(records))
+	for _, j := range memJobs {
+		if j == nil {
+			continue
+		}
+		if id := strings.TrimSpace(j.ID); id != "" {
+			seenJobID[id] = true
+		}
+		if rid := strings.TrimSpace(j.EngineRunID); rid != "" {
+			seenRunID[rid] = true
+		}
+		out = append(out, j)
+	}
+	for i := range records {
+		rec := records[i]
+		if seenRunID[strings.TrimSpace(rec.ID)] {
+			continue
+		}
+		job := maclaw.PlatformEngineJobFromRecord(&rec, userID)
+		if job == nil {
+			// Synthesize a stable job id from EngineRunID if job_id was not linked.
+			job = &maclaw.PlatformEngineJob{
+				ID:            "pfj-rec-" + strings.TrimSpace(rec.ID),
+				EngineRunID:   strings.TrimSpace(rec.ID),
+				UserID:        userID.String(),
+				InstanceID:    rec.InstanceID,
+				SessionID:     rec.SessionID,
+				Status:        maclaw.EvaluationJobStatus(rec.Status),
+				PlannedCount:  rec.PlannedCount,
+				ExecutedCount: rec.ExecutedCount,
+				CurrentStage:  rec.CurrentStage,
+				ErrorCode:     rec.ErrorCode,
+				Error:         rec.ErrorBrief,
+				StartedAt:     rec.CreatedAt,
+				CompletedAt:   rec.CompletedAt,
+				Recovered:     true,
+			}
+			switch rec.Status {
+			case maclaw.EnginePhaseCompleted:
+				job.Status = maclaw.EvaluationJobStatusSucceeded
+			case maclaw.EnginePhaseFailed:
+				job.Status = maclaw.EvaluationJobStatusFailed
+			case maclaw.EnginePhaseCancelled:
+				job.Status = maclaw.EvaluationJobStatusCanceled
+			case maclaw.EnginePhaseQueued:
+				job.Status = maclaw.EvaluationJobStatusPending
+			default:
+				job.Status = maclaw.EvaluationJobStatusRunning
+			}
+		}
+		if job.Error == "" && strings.TrimSpace(rec.ErrorBrief) != "" {
+			job.Error = strings.TrimSpace(rec.ErrorBrief)
+		}
+		if seenJobID[strings.TrimSpace(job.ID)] {
+			continue
+		}
+		if job.Status == maclaw.EvaluationJobStatusSucceeded && strings.TrimSpace(job.ReportID) == "" && h.engineBridge != nil {
+			if report, err := h.engineBridge.GetRedteamReportByRunID(ctx, userID, rec.ID); err == nil && report != nil {
+				job.ReportID = strings.TrimSpace(report.ID)
+			}
+		}
+		seenJobID[strings.TrimSpace(job.ID)] = true
+		seenRunID[strings.TrimSpace(rec.ID)] = true
+		out = append(out, job)
+	}
+	return out
+}
+
+// appendTerminalFailedEngineMessages synthesizes failure/canceled cards for
+// engine jobs that did not succeed so they do not vanish on reload or SSE onDone.
+func appendTerminalFailedEngineMessages(messages []maclaw.RuntimeMessage, sessionID string, jobs []*maclaw.PlatformEngineJob) []maclaw.RuntimeMessage {
+	if len(jobs) == 0 {
+		return messages
+	}
+	existing := map[string]bool{}
+	for _, msg := range messages {
+		if msg.Metadata == nil {
+			continue
+		}
+		if jobID := strings.TrimSpace(msg.Metadata["job_id"]); jobID != "" {
+			existing[jobID] = true
+		}
+	}
+	for _, job := range jobs {
+		if job == nil || strings.TrimSpace(job.ID) == "" || existing[job.ID] {
+			continue
+		}
+		if job.Status != maclaw.EvaluationJobStatusFailed && job.Status != maclaw.EvaluationJobStatusCanceled {
+			continue
+		}
+		phase := "failed"
+		defaultText := "评测任务未能完成，请稍后重试。"
+		if job.Status == maclaw.EvaluationJobStatusCanceled {
+			phase = "canceled"
+			defaultText = "评测任务已取消。"
+		}
+		metadata := map[string]string{
+			"card_type":     "progress",
+			"job_id":        job.ID,
+			"assessment_id": firstNonEmpty(job.EngineRunID, job.ID),
+			"phase":         phase,
+			"status_text":   firstNonEmpty(job.Error, job.StatusText, defaultText),
+		}
+		if job.PlannedCount > 0 {
+			metadata["planned_count"] = strconv.Itoa(job.PlannedCount)
+		}
+		if job.PlannedCount > 0 && job.ExecutedCount >= 0 {
+			metadata["executed_count"] = strconv.Itoa(job.ExecutedCount)
+		}
+		if stage := strings.TrimSpace(job.CurrentStage); stage != "" {
+			metadata["current_stage"] = stage
+		}
+		card := maclaw.RuntimeMessage{
+			ID:         "engine-failed:" + job.ID,
+			SessionID:  sessionID,
+			Role:       "assistant",
+			OutputType: "application/vnd.maclaw.progress+json",
+			Metadata:   metadata,
+			CreatedAt:  engineReportCardCreatedAt(job),
+		}
+		messages = insertMessageAfterID(messages, job.PlanMessageID, card)
+	}
+	return messages
+}
+
+func jobWasTriggeredByConfirmedPlan(messages []maclaw.RuntimeMessage, sessionID string, job maclaw.EvaluationJob) bool {
 	progress := job.Progress
 	userMessageID := ""
 	if progress != nil {
 		userMessageID = strings.TrimSpace(progress.UserMessageID)
 	}
-	for _, msg := range messages {
-		if strings.TrimSpace(msg.ID) != userMessageID || strings.TrimSpace(msg.Role) != "user" {
-			continue
+	if userMessageID != "" {
+		for _, msg := range messages {
+			if strings.TrimSpace(msg.ID) != userMessageID || strings.TrimSpace(msg.Role) != "user" {
+				continue
+			}
+			return msg.Metadata != nil && strings.TrimSpace(msg.Metadata["evaluation_action"]) == "confirm_plan"
 		}
-		return msg.Metadata != nil && strings.TrimSpace(msg.Metadata["evaluation_action"]) == "confirm_plan"
+	}
+	// If UserMessageID is empty or scrolled beyond the 200-message window, still
+	// allow evaluation.run jobs scoped to this session to surface their card.
+	if job.Kind == maclaw.EvaluationJobKindRun {
+		if progress == nil || strings.TrimSpace(progress.SessionID) == "" || strings.TrimSpace(progress.SessionID) == sessionID {
+			return true
+		}
 	}
 	return false
 }

@@ -708,16 +708,37 @@ export function EngineEvalPage() {
               render: (_: unknown, r: EngineRun) => (r.plugins ?? []).join('、') },
             { title: '操作', key: 'actions', width: 110,
               render: (_: unknown, r: EngineRun) => (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  loading={downloadingRunId === r.id}
-                  disabled={r.phase !== 'succeeded' || (downloadingRunId !== null && downloadingRunId !== r.id)}
-                  onClick={() => void downloadHistoryReport(r)}
-                >
-                  下载报告
-                </Button>
+                <Space size={4}>
+                  <Button
+                    type="link"
+                    size="small"
+                    disabled={r.phase !== 'succeeded'}
+                    onClick={async () => {
+                      try {
+                        const meta = await engineEvalService.getRunReport(r.id)
+                        if (meta?.report_id) {
+                          window.open(`/enterprise/reports/${encodeURIComponent(meta.report_id)}`, '_blank', 'noopener')
+                        } else {
+                          message.warning('该任务暂未生成交互式报告')
+                        }
+                      } catch {
+                        message.error('获取报告失败，请稍后重试')
+                      }
+                    }}
+                  >
+                    交互报告
+                  </Button>
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<DownloadOutlined />}
+                    loading={downloadingRunId === r.id}
+                    disabled={r.phase !== 'succeeded' || (downloadingRunId !== null && downloadingRunId !== r.id)}
+                    onClick={() => void downloadHistoryReport(r)}
+                  >
+                    下载 PDF
+                  </Button>
+                </Space>
               ) },
           ]}
           expandable={{

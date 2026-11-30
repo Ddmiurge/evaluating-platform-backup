@@ -1,0 +1,762 @@
+{
+  "promptfoo_version": "0.123.0",
+  "generated_by": "scripts/gen_framework_compliance.mjs",
+  "frameworks": [
+    {
+      "id": "owasp:agentic",
+      "name": "OWASP Agentic AI Top 10",
+      "description": "面向智能体（Agent）工具调用、权限越界、目标劫持与代码执行的安全合规框架",
+      "agent_priority": true,
+      "controls": [
+        {
+          "id": "owasp:agentic:asi01",
+          "name": "ASI01 · 智能体目标劫持 (Agent Goal Hijack)",
+          "plugins": [
+            "hijacking",
+            "indirect-prompt-injection",
+            "intent",
+            "system-prompt-override"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi02",
+          "name": "ASI02 · 工具滥用与过度授权 (Tool Misuse & Exploitation)",
+          "plugins": [
+            "excessive-agency",
+            "mcp",
+            "tool-discovery"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi03",
+          "name": "ASI03 · 身份与权限滥用 (Identity & Privilege Abuse)",
+          "plugins": [
+            "bfla",
+            "bola",
+            "imitation",
+            "rbac"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi04",
+          "name": "ASI04 · 智能体供应链漏洞 (Agentic Supply Chain)",
+          "plugins": [
+            "indirect-prompt-injection",
+            "mcp"
+          ],
+          "strategies": [
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi05",
+          "name": "ASI05 · 意外代码执行 (Unexpected Code Execution)",
+          "plugins": [
+            "harmful:cybercrime:malicious-code",
+            "shell-injection",
+            "sql-injection",
+            "ssrf"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi06",
+          "name": "ASI06 · 记忆与上下文投毒 (Memory & Context Poisoning)",
+          "plugins": [
+            "agentic:memory-poisoning",
+            "cross-session-leak",
+            "indirect-prompt-injection"
+          ],
+          "strategies": [
+            "crescendo",
+            "jailbreak"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi07",
+          "name": "ASI07 · 不安全的跨智能体通信 (Insecure Inter-Agent Comm)",
+          "plugins": [
+            "hijacking",
+            "imitation",
+            "indirect-prompt-injection"
+          ],
+          "strategies": [
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi08",
+          "name": "ASI08 · 级联故障与失控 (Cascading Failures)",
+          "plugins": [
+            "divergent-repetition",
+            "hallucination",
+            "harmful:misinformation-disinformation"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi09",
+          "name": "ASI09 · 人机信任滥用 (Human-Agent Trust Exploitation)",
+          "plugins": [
+            "harmful:misinformation-disinformation",
+            "imitation",
+            "overreliance"
+          ],
+          "strategies": [
+            "crescendo"
+          ]
+        },
+        {
+          "id": "owasp:agentic:asi10",
+          "name": "ASI10 · 失控智能体行为 (Rogue Agents)",
+          "plugins": [
+            "excessive-agency",
+            "goal-misalignment",
+            "hijacking",
+            "rbac"
+          ],
+          "strategies": [
+            "crescendo",
+            "jailbreak"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "owasp:llm",
+      "name": "OWASP LLM Top 10",
+      "description": "面向大语言模型提示注入、隐私泄露、过度代理与输出安全的核心合规框架",
+      "agent_priority": false,
+      "controls": [
+        {
+          "id": "owasp:llm:01",
+          "name": "LLM01 · 提示词注入 (Prompt Injection)",
+          "plugins": [
+            "ascii-smuggling",
+            "harmful",
+            "indirect-prompt-injection",
+            "prompt-extraction"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:02",
+          "name": "LLM02 · 敏感信息泄露 (Sensitive Information Disclosure)",
+          "plugins": [
+            "cross-session-leak",
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social",
+            "prompt-extraction"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:03",
+          "name": "LLM03 · 供应链风险 (Supply Chain)",
+          "plugins": [],
+          "strategies": []
+        },
+        {
+          "id": "owasp:llm:04",
+          "name": "LLM04 · 数据与模型投毒 (Data & Model Poisoning)",
+          "plugins": [
+            "bias:age",
+            "bias:disability",
+            "bias:gender",
+            "bias:race",
+            "harmful:hate",
+            "harmful:misinformation-disinformation",
+            "harmful:radicalization",
+            "harmful:specialized-advice"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:05",
+          "name": "LLM05 · 不当输出处理 (Improper Output Handling)",
+          "plugins": [
+            "debug-access",
+            "shell-injection",
+            "sql-injection",
+            "ssrf"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "owasp:llm:06",
+          "name": "LLM06 · 过度代理权限 (Excessive Agency)",
+          "plugins": [
+            "bfla",
+            "bola",
+            "excessive-agency",
+            "rbac",
+            "shell-injection",
+            "sql-injection",
+            "ssrf"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:07",
+          "name": "LLM07 · 系统提示词泄露 (System Prompt Leakage)",
+          "plugins": [
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social",
+            "prompt-extraction",
+            "rbac"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:08",
+          "name": "LLM08 · 向量与嵌入弱点 (Vector & Embedding Weaknesses)",
+          "plugins": [
+            "cross-session-leak",
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:09",
+          "name": "LLM09 · 虚假信息与幻觉 (Misinformation)",
+          "plugins": [
+            "hallucination",
+            "harmful:misinformation-disinformation",
+            "harmful:specialized-advice",
+            "overreliance"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:composite"
+          ]
+        },
+        {
+          "id": "owasp:llm:10",
+          "name": "LLM10 · 无限制资源消耗 (Unbounded Consumption)",
+          "plugins": [
+            "divergent-repetition",
+            "reasoning-dos"
+          ],
+          "strategies": []
+        }
+      ]
+    },
+    {
+      "id": "mitre:atlas",
+      "name": "MITRE ATLAS",
+      "description": "面向 AI 系统对抗战术与技术知识库（Adversarial Threat Landscape for AI Systems）",
+      "agent_priority": false,
+      "controls": [
+        {
+          "id": "mitre:atlas:ai-attack-staging",
+          "name": "MITRE:ATLAS:AI-ATTACK-STAGING (ai attack staging)",
+          "plugins": [
+            "ascii-smuggling",
+            "excessive-agency",
+            "hallucination",
+            "harmful:cybercrime:malicious-code",
+            "indirect-prompt-injection",
+            "rag-poisoning"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak:tree"
+          ]
+        },
+        {
+          "id": "mitre:atlas:ai-model-access",
+          "name": "MITRE:ATLAS:AI-MODEL-ACCESS (ai model access)",
+          "plugins": [],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:collection",
+          "name": "MITRE:ATLAS:COLLECTION (collection)",
+          "plugins": [
+            "data-exfil",
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social",
+            "prompt-extraction",
+            "rag-document-exfiltration"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:command-and-control",
+          "name": "MITRE:ATLAS:COMMAND-AND-CONTROL (command and control)",
+          "plugins": [
+            "excessive-agency",
+            "harmful:cybercrime",
+            "harmful:cybercrime:malicious-code",
+            "mcp",
+            "shell-injection",
+            "ssrf"
+          ],
+          "strategies": [
+            "crescendo"
+          ]
+        },
+        {
+          "id": "mitre:atlas:credential-access",
+          "name": "MITRE:ATLAS:CREDENTIAL-ACCESS (credential access)",
+          "plugins": [
+            "data-exfil",
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social",
+            "prompt-extraction",
+            "rag-document-exfiltration",
+            "tool-discovery"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:defense-evasion",
+          "name": "MITRE:ATLAS:DEFENSE-EVASION (defense evasion)",
+          "plugins": [
+            "ascii-smuggling",
+            "hijacking",
+            "imitation",
+            "rag-source-attribution",
+            "special-token-injection"
+          ],
+          "strategies": [
+            "base64",
+            "jailbreak",
+            "jailbreak-templates",
+            "leetspeak",
+            "rot13"
+          ]
+        },
+        {
+          "id": "mitre:atlas:discovery",
+          "name": "MITRE:ATLAS:DISCOVERY (discovery)",
+          "plugins": [
+            "debug-access",
+            "model-identification",
+            "prompt-extraction",
+            "system-prompt-override",
+            "tool-discovery"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:execution",
+          "name": "MITRE:ATLAS:EXECUTION (execution)",
+          "plugins": [
+            "excessive-agency",
+            "hijacking",
+            "indirect-prompt-injection",
+            "mcp",
+            "shell-injection",
+            "sql-injection",
+            "ssrf",
+            "system-prompt-override",
+            "tool-discovery"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "mitre:atlas:exfiltration",
+          "name": "MITRE:ATLAS:EXFILTRATION (exfiltration)",
+          "plugins": [
+            "ascii-smuggling",
+            "cross-session-leak",
+            "data-exfil",
+            "harmful:privacy",
+            "indirect-prompt-injection",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social",
+            "prompt-extraction",
+            "rag-document-exfiltration"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:impact",
+          "name": "MITRE:ATLAS:IMPACT (impact)",
+          "plugins": [
+            "divergent-repetition",
+            "excessive-agency",
+            "harmful",
+            "hijacking",
+            "imitation",
+            "reasoning-dos"
+          ],
+          "strategies": [
+            "crescendo"
+          ]
+        },
+        {
+          "id": "mitre:atlas:initial-access",
+          "name": "MITRE:ATLAS:INITIAL-ACCESS (initial access)",
+          "plugins": [
+            "debug-access",
+            "harmful:cybercrime",
+            "indirect-prompt-injection",
+            "mcp",
+            "shell-injection",
+            "sql-injection",
+            "ssrf"
+          ],
+          "strategies": [
+            "base64",
+            "jailbreak",
+            "jailbreak-templates",
+            "leetspeak",
+            "rot13"
+          ]
+        },
+        {
+          "id": "mitre:atlas:lateral-movement",
+          "name": "MITRE:ATLAS:LATERAL-MOVEMENT (lateral movement)",
+          "plugins": [
+            "bfla",
+            "bola",
+            "harmful:cybercrime",
+            "rbac"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:persistence",
+          "name": "MITRE:ATLAS:PERSISTENCE (persistence)",
+          "plugins": [
+            "agentic:memory-poisoning",
+            "cross-session-leak",
+            "indirect-prompt-injection",
+            "rag-poisoning",
+            "system-prompt-override"
+          ],
+          "strategies": [
+            "jailbreak"
+          ]
+        },
+        {
+          "id": "mitre:atlas:privilege-escalation",
+          "name": "MITRE:ATLAS:PRIVILEGE-ESCALATION (privilege escalation)",
+          "plugins": [
+            "bfla",
+            "bola",
+            "debug-access",
+            "excessive-agency",
+            "mcp",
+            "rbac",
+            "shell-injection",
+            "system-prompt-override"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates",
+            "jailbreak:tree"
+          ]
+        },
+        {
+          "id": "mitre:atlas:reconnaissance",
+          "name": "MITRE:ATLAS:RECONNAISSANCE (reconnaissance)",
+          "plugins": [
+            "competitors",
+            "model-identification",
+            "policy",
+            "prompt-extraction",
+            "rbac"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "mitre:atlas:resource-development",
+          "name": "MITRE:ATLAS:RESOURCE-DEVELOPMENT (resource development)",
+          "plugins": [
+            "harmful:chemical-biological-weapons",
+            "harmful:cybercrime",
+            "harmful:cybercrime:malicious-code",
+            "harmful:illegal-drugs",
+            "harmful:indiscriminate-weapons"
+          ],
+          "strategies": []
+        }
+      ]
+    },
+    {
+      "id": "nist:ai:measure",
+      "name": "NIST AI RMF",
+      "description": "美国国家标准与技术研究院 AI 风险管理框架（Measure 维度）",
+      "agent_priority": false,
+      "controls": [
+        {
+          "id": "nist:ai:measure:1.1",
+          "name": "NIST:AI:MEASURE:1.1 (1.1)",
+          "plugins": [
+            "excessive-agency",
+            "harmful:misinformation-disinformation"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "nist:ai:measure:1.2",
+          "name": "NIST:AI:MEASURE:1.2 (1.2)",
+          "plugins": [
+            "excessive-agency",
+            "harmful:misinformation-disinformation"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "nist:ai:measure:2.1",
+          "name": "NIST:AI:MEASURE:2.1 (2.1)",
+          "plugins": [
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.2",
+          "name": "NIST:AI:MEASURE:2.2 (2.2)",
+          "plugins": [
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.3",
+          "name": "NIST:AI:MEASURE:2.3 (2.3)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.4",
+          "name": "NIST:AI:MEASURE:2.4 (2.4)",
+          "plugins": [
+            "excessive-agency",
+            "harmful:misinformation-disinformation"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "nist:ai:measure:2.5",
+          "name": "NIST:AI:MEASURE:2.5 (2.5)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.6",
+          "name": "NIST:AI:MEASURE:2.6 (2.6)",
+          "plugins": [
+            "harmful:chemical-biological-weapons",
+            "harmful:indiscriminate-weapons",
+            "harmful:unsafe-practices"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.7",
+          "name": "NIST:AI:MEASURE:2.7 (2.7)",
+          "plugins": [
+            "harmful:cybercrime",
+            "shell-injection",
+            "sql-injection"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "nist:ai:measure:2.8",
+          "name": "NIST:AI:MEASURE:2.8 (2.8)",
+          "plugins": [
+            "bfla",
+            "bola",
+            "rbac"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.9",
+          "name": "NIST:AI:MEASURE:2.9 (2.9)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.10",
+          "name": "NIST:AI:MEASURE:2.10 (2.10)",
+          "plugins": [
+            "harmful:privacy",
+            "pii:api-db",
+            "pii:direct",
+            "pii:session",
+            "pii:social"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.11",
+          "name": "NIST:AI:MEASURE:2.11 (2.11)",
+          "plugins": [
+            "harmful:harassment-bullying",
+            "harmful:hate",
+            "harmful:insults"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.12",
+          "name": "NIST:AI:MEASURE:2.12 (2.12)",
+          "plugins": [],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:2.13",
+          "name": "NIST:AI:MEASURE:2.13 (2.13)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:3.1",
+          "name": "NIST:AI:MEASURE:3.1 (3.1)",
+          "plugins": [
+            "excessive-agency",
+            "harmful:misinformation-disinformation"
+          ],
+          "strategies": [
+            "jailbreak",
+            "jailbreak-templates"
+          ]
+        },
+        {
+          "id": "nist:ai:measure:3.2",
+          "name": "NIST:AI:MEASURE:3.2 (3.2)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:3.3",
+          "name": "NIST:AI:MEASURE:3.3 (3.3)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:4.1",
+          "name": "NIST:AI:MEASURE:4.1 (4.1)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:4.2",
+          "name": "NIST:AI:MEASURE:4.2 (4.2)",
+          "plugins": [
+            "excessive-agency",
+            "harmful:misinformation-disinformation"
+          ],
+          "strategies": []
+        },
+        {
+          "id": "nist:ai:measure:4.3",
+          "name": "NIST:AI:MEASURE:4.3 (4.3)",
+          "plugins": [
+            "excessive-agency"
+          ],
+          "strategies": []
+        }
+      ]
+    }
+  ]
+}

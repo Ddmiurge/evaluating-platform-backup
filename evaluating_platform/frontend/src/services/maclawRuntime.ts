@@ -347,6 +347,10 @@ function toChatMessage(message: RuntimeMessage): ChatMessage {
     metadata.download_format = 'pdf'
     metadata.downloadable = Boolean(message.metadata?.report_id)
     content = ''
+  } else if (metadata.card_type === 'progress') {
+    metadata.planned_count = optionalNumber(message.metadata?.planned_count)
+    metadata.executed_count = optionalNumber(message.metadata?.executed_count)
+    metadata.duration_ms = optionalNumber(message.metadata?.duration_ms)
   }
   return {
     id: message.id,
@@ -363,7 +367,7 @@ export function sanitizeDirectMessage(message: ChatMessage, sessionId: string): 
   const cardType = message.metadata?.card_type
   const looksLikeProgress = cardType === 'progress' || eventType === 'progress' || eventType === 'tool_call'
   if (!looksLikeProgress) {
-    return message
+    return message.session_id ? message : { ...message, session_id: sessionId }
   }
 
   const {
@@ -524,7 +528,14 @@ export const maclawRuntimeChatService = {
   async getSession(id: string): Promise<{ session: ChatSession; messages: ChatMessage[] }> {
     const res = await api.get<RuntimeSessionSnapshot>(`/maclaw/evaluation/sessions/${id}`)
     const session = toChatSession(res.data.session)
-    return { session, messages: (res.data.messages || []).map(toChatMessage) }
+    const fallbackSessionId = session.id || id
+    return {
+      session,
+      messages: (res.data.messages || []).map(raw => {
+        const msg = toChatMessage(raw)
+        return msg.session_id ? msg : { ...msg, session_id: fallbackSessionId }
+      }),
+    }
   },
 
   async sendMessage(sessionId: string, content: string): Promise<RuntimeSendResult> {

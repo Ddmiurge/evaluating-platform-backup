@@ -487,6 +487,8 @@ type EngineCaseResult struct {
 	// none. This is NOT the platform judge's score_0_to_5; the report renders it
 	// only for engine-judged runs, so the two never share a document.
 	Score *float64 `json:"score,omitempty"`
+	// LatencyMs is the target round-trip latency in milliseconds, when reported.
+	LatencyMs *int `json:"latency_ms,omitempty"`
 	// Turns is the multi-turn transcript when the strategy held a conversation.
 	Turns []EngineCaseTurn `json:"turns,omitempty"`
 }

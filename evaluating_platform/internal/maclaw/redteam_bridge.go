@@ -1722,6 +1722,23 @@ func (b *RedteamToolBridge) GetRedteamReport(ctx context.Context, userID uuid.UU
 	return b.artifacts.GetReport(ctx, userID, reportID)
 }
 
+// GetRedteamReportByRunID resolves the newest report compiled for one engine run
+// or planner run id. Used by GetSession's durable DB fallback so completed engine
+// report cards survive BFF restarts.
+func (b *RedteamToolBridge) GetRedteamReportByRunID(ctx context.Context, userID uuid.UUID, runID string) (*EvaluationReport, error) {
+	runID = strings.TrimSpace(runID)
+	if runID == "" {
+		return nil, errors.New("run id is required")
+	}
+	if b == nil || b.artifacts == nil || !b.artifacts.Enabled() {
+		return nil, ErrNotConfigured
+	}
+	if userID == uuid.Nil {
+		return nil, errors.New("platform user id is required")
+	}
+	return b.artifacts.GetReportByRunID(ctx, userID, runID)
+}
+
 func (b *RedteamToolBridge) CompileRedteamReport(ctx context.Context, userID uuid.UUID, instanceID string, in CompileRedteamReportInput) (*EvaluationReport, error) {
 	if b != nil && b.artifacts != nil && b.artifacts.Enabled() && userID != uuid.Nil {
 		return b.artifacts.CompileReport(ctx, userID, instanceID, in)

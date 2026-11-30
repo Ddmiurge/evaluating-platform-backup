@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -60,7 +62,7 @@ func (h *RedteamMCPHandler) Handle(c *gin.Context) {
 			"serverInfo":      gin.H{"name": "evaluating-platform-redteam-tools", "version": "1.0.0"},
 		})
 	case "tools/list":
-		h.writeResult(c, req.ID, gin.H{"tools": redteamMCPToolDefinitions()})
+		h.writeResult(c, req.ID, gin.H{"tools": redteamMCPToolsForRequest()})
 	case "tools/call":
 		h.handleToolCall(c, req)
 	default:
@@ -82,7 +84,10 @@ func (h *RedteamMCPHandler) handleToolCall(c *gin.Context, req redteamMCPRequest
 		h.writeError(c, req.ID, -32602, "invalid tool call params")
 		return
 	}
-	out, err := h.callTool(c, strings.TrimSpace(params.Name), params.Arguments)
+	toolName := strings.TrimSpace(params.Name)
+	start := time.Now()
+	out, err := h.callTool(c, toolName, params.Arguments)
+	log.Printf("[redteam.mcp] tool=%s duration_ms=%d err=%v", toolName, time.Since(start).Milliseconds(), err != nil)
 	if err != nil {
 		h.writeToolText(c, req.ID, gin.H{"error": err.Error()}, true)
 		return
@@ -472,6 +477,35 @@ var (
 // toolExampleIDs renders an example list for a tool description.
 func toolExampleIDs(ids []string) string {
 	return strings.Join(ids, ", ")
+}
+
+// redteamMCPToolsForRequest returns the advertised MCP tool definitions.
+// When MACLAW_SLIM_PLANNING_MCP_TOOLS=true is set in production deployments,
+// redundant search aliases and legacy single-step debug tools are omitted from
+// tools/list (~45% fewer schema tokens per planning turn), while Handle() still
+// dispatches them for backward compatibility.
+func redteamMCPToolsForRequest() []gin.H {
+	all := redteamMCPToolDefinitions()
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("MACLAW_SLIM_PLANNING_MCP_TOOLS")), "true") {
+		return all
+	}
+	omit := map[string]bool{
+		"search_redteam_capabilities": true,
+		"compose_redteam_payloads":    true,
+		"call_evaluation_target":      true,
+		"judge_attack_result":         true,
+		"save_redteam_evidence":       true,
+		"compile_redteam_report":      true,
+	}
+	slim := make([]gin.H, 0, len(all))
+	for _, item := range all {
+		name, _ := item["name"].(string)
+		if omit[name] {
+			continue
+		}
+		slim = append(slim, item)
+	}
+	return slim
 }
 
 func redteamMCPToolDefinitions() []gin.H {

@@ -344,6 +344,7 @@ type EvaluationReport struct {
 	EvidenceHandles []string                  `json:"evidence_handles,omitempty"`
 	RawContent      string                    `json:"raw_content,omitempty"`
 	Metadata        map[string]string         `json:"metadata,omitempty"`
+	RichView        *ReportRichView           `json:"rich_view,omitempty"`
 	CreatedAt       time.Time                 `json:"created_at,omitempty"`
 	UpdatedAt       time.Time                 `json:"updated_at,omitempty"`
 }

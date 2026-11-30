@@ -232,7 +232,14 @@ func isSafePayloadMetadataKey(lower string) bool {
 	case "target_answer_missing",
 		"target_call_error",
 		// P18: an integer count of expert CODE strategy packages that ran.
-		"code_strategy_count":
+		"code_strategy_count",
+		// Promptfoo-native web/HTML report enrichments (counts, enums, and latency only).
+		"target_kind",
+		"severity_counts_json",
+		"risk_categories_json",
+		"tool_call_signals_json",
+		"token_usage_json",
+		"latency_ms":
 		return true
 	default:
 		return false
