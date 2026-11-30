@@ -342,7 +342,7 @@ type EngineSafeResult struct {
 	// `totals.probes`, which counts results that came back.
 	NumTestsEffective int                  `json:"num_tests_effective,omitempty"`
 	Totals            EngineRunTotals      `json:"totals"`
-	SeverityCounts    map[string]int       `json:"severity_counts"`
+	SeverityCounts    EngineSeverityCounts `json:"severity_counts"`
 	RiskCategories    []EngineRiskCategory `json:"risk_categories"`
 	PluginStats       []EnginePluginStat   `json:"plugin_stats"`
 	StrategyStats     []EngineStrategyStat `json:"strategy_stats"`
@@ -389,6 +389,16 @@ type EngineJudgeSourceCount struct {
 	IsFallback bool `json:"is_fallback"`
 }
 
+// EngineSeverityCounts is the engine's severity tally for a run or a risk
+// category: the four buckets promptfoo reports
+// (promptfoo_engine/src/types.ts `severity_counts`).
+type EngineSeverityCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Medium   int `json:"medium"`
+	Low      int `json:"low"`
+}
+
 type EngineRunTotals struct {
 	Probes        int     `json:"probes"`
 	AttackSuccess int     `json:"attack_success"`
@@ -399,7 +409,7 @@ type EngineRiskCategory struct {
 	Key            string                 `json:"key"`
 	Label          string                 `json:"label"`
 	Count          int                    `json:"count"`
-	SeverityCounts map[string]int         `json:"severity_counts"`
+	SeverityCounts EngineSeverityCounts   `json:"severity_counts"`
 	Plugins        []EngineCategoryPlugin `json:"plugins"`
 }
 

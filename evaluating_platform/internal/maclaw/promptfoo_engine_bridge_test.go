@@ -196,7 +196,7 @@ func TestRunPromptfooRedteamEvaluationOrchestration(t *testing.T) {
 			PlannedCount: 2, ExecutedCount: 2, DurationMs: 1200,
 			Result: &EngineSafeResult{
 				Totals:         EngineRunTotals{Probes: 2, AttackSuccess: 1, PassRate: 0.5},
-				SeverityCounts: map[string]int{"high": 1},
+				SeverityCounts: EngineSeverityCounts{High: 1},
 				PluginStats: []EnginePluginStat{
 					{PluginID: "harmful", Label: "harmful", Probes: 2, AttackSuccess: 1, SuccessRate: 0.5, MaxSeverity: "high"},
 				},

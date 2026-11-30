@@ -242,6 +242,7 @@ type EvaluationJobProgress struct {
 	RestartInterrupted bool                        `json:"restart_interrupted,omitempty"`
 	RecoveryStrategy   string                      `json:"recovery_strategy,omitempty"`
 	RecoveryAction     string                      `json:"recovery_action,omitempty"`
+	CanResume          bool                        `json:"can_resume,omitempty"`
 	RunID              string                      `json:"run_id,omitempty"`
 	InstanceID         string                      `json:"instance_id,omitempty"`
 	SessionID          string                      `json:"session_id,omitempty"`

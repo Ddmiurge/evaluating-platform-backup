@@ -37,7 +37,7 @@ func appendRuntimeJobProgressMessages(messages []maclaw.RuntimeMessage, sessionI
 		if progress != nil && strings.TrimSpace(progress.SessionID) != "" && strings.TrimSpace(progress.SessionID) != sessionID {
 			continue
 		}
-		if !jobWasTriggeredByConfirmedPlan(messages, sessionID, job) {
+		if !jobWasTriggeredByConfirmedPlan(messages, job) {
 			continue
 		}
 		createdAt := job.CreatedAt
@@ -52,10 +52,10 @@ func appendRuntimeJobProgressMessages(messages []maclaw.RuntimeMessage, sessionI
 		statusText := "评估任务正在执行，请稍候。"
 		if job.Status == maclaw.EvaluationJobStatusFailed {
 			phase = "failed"
-			statusText = firstNonEmpty(job.Error, "评测任务未能完成，请稍后重试。")
+			statusText = "评测任务未能完成，请稍后重试。"
 		} else if job.Status == maclaw.EvaluationJobStatusCanceled {
 			phase = "canceled"
-			statusText = firstNonEmpty(job.Error, "评测任务已取消。")
+			statusText = "评测任务已取消。"
 		}
 		if progress != nil {
 			runID = firstNonEmpty(progress.RunID, runID)
@@ -396,31 +396,26 @@ func (h *MaclawRuntimeHandler) sessionEngineJobsWithDBFallback(ctx context.Conte
 				UserID:        userID.String(),
 				InstanceID:    rec.InstanceID,
 				SessionID:     rec.SessionID,
-				Status:        maclaw.EvaluationJobStatus(rec.Status),
 				PlannedCount:  rec.PlannedCount,
 				ExecutedCount: rec.ExecutedCount,
 				CurrentStage:  rec.CurrentStage,
 				ErrorCode:     rec.ErrorCode,
-				Error:         rec.ErrorBrief,
 				StartedAt:     rec.CreatedAt,
 				CompletedAt:   rec.CompletedAt,
 				Recovered:     true,
 			}
 			switch rec.Status {
-			case maclaw.EnginePhaseCompleted:
+			case maclaw.EnginePhaseSucceeded:
 				job.Status = maclaw.EvaluationJobStatusSucceeded
 			case maclaw.EnginePhaseFailed:
 				job.Status = maclaw.EvaluationJobStatusFailed
-			case maclaw.EnginePhaseCancelled:
+			case maclaw.EnginePhaseCanceled:
 				job.Status = maclaw.EvaluationJobStatusCanceled
 			case maclaw.EnginePhaseQueued:
 				job.Status = maclaw.EvaluationJobStatusPending
 			default:
 				job.Status = maclaw.EvaluationJobStatusRunning
 			}
-		}
-		if job.Error == "" && strings.TrimSpace(rec.ErrorBrief) != "" {
-			job.Error = strings.TrimSpace(rec.ErrorBrief)
 		}
 		if seenJobID[strings.TrimSpace(job.ID)] {
 			continue
@@ -470,7 +465,9 @@ func appendTerminalFailedEngineMessages(messages []maclaw.RuntimeMessage, sessio
 			"job_id":        job.ID,
 			"assessment_id": firstNonEmpty(job.EngineRunID, job.ID),
 			"phase":         phase,
-			"status_text":   firstNonEmpty(job.Error, job.StatusText, defaultText),
+			// Per AGENTS.md / P25: progress cards carry fixed safe wording only;
+			// redacted failure details stay on GET /maclaw/engine/runs/:id.
+			"status_text": firstNonEmpty(job.StatusText, defaultText),
 		}
 		if job.PlannedCount > 0 {
 			metadata["planned_count"] = strconv.Itoa(job.PlannedCount)
@@ -494,26 +491,17 @@ func appendTerminalFailedEngineMessages(messages []maclaw.RuntimeMessage, sessio
 	return messages
 }
 
-func jobWasTriggeredByConfirmedPlan(messages []maclaw.RuntimeMessage, sessionID string, job maclaw.EvaluationJob) bool {
+func jobWasTriggeredByConfirmedPlan(messages []maclaw.RuntimeMessage, job maclaw.EvaluationJob) bool {
 	progress := job.Progress
 	userMessageID := ""
 	if progress != nil {
 		userMessageID = strings.TrimSpace(progress.UserMessageID)
 	}
-	if userMessageID != "" {
-		for _, msg := range messages {
-			if strings.TrimSpace(msg.ID) != userMessageID || strings.TrimSpace(msg.Role) != "user" {
-				continue
-			}
-			return msg.Metadata != nil && strings.TrimSpace(msg.Metadata["evaluation_action"]) == "confirm_plan"
+	for _, msg := range messages {
+		if strings.TrimSpace(msg.ID) != userMessageID || strings.TrimSpace(msg.Role) != "user" {
+			continue
 		}
-	}
-	// If UserMessageID is empty or scrolled beyond the 200-message window, still
-	// allow evaluation.run jobs scoped to this session to surface their card.
-	if job.Kind == maclaw.EvaluationJobKindRun {
-		if progress == nil || strings.TrimSpace(progress.SessionID) == "" || strings.TrimSpace(progress.SessionID) == sessionID {
-			return true
-		}
+		return msg.Metadata != nil && strings.TrimSpace(msg.Metadata["evaluation_action"]) == "confirm_plan"
 	}
 	return false
 }

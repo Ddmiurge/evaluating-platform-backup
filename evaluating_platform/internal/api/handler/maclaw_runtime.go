@@ -179,15 +179,11 @@ func (h *MaclawRuntimeHandler) GetSession(c *gin.Context) {
 		return
 	}
 	h.normalizeRuntimeMessages(c, messages)
-	for i := range messages {
-		if strings.TrimSpace(messages[i].SessionID) == "" {
-			messages[i].SessionID = sessionID
-		}
-	}
 	hydrateRuntimeReportMessages(c.Request.Context(), gateway, messages)
 	messages = filterBrowserRuntimeMessages(messages)
 	if jobs, err := gateway.ListEvaluationJobs(c.Request.Context(), maclaw.EvaluationJobQuery{
 		Kind:      maclaw.EvaluationJobKindRun,
+		Status:    maclaw.EvaluationJobStatusRunning,
 		SessionID: sessionID,
 		Limit:     20,
 	}); err == nil {
