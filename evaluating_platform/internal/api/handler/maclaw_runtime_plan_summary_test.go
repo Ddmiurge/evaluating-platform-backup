@@ -32,7 +32,7 @@ func TestPlanConfirmExecutionRequirementsFlattensNestedPlanSummary(t *testing.T)
 	if !ok {
 		t.Fatalf("expected promptfooEnginePlanSelectionFromContent to recognize nested plan_summary")
 	}
-	if len(selection.Plugins) != 1 || selection.Plugins[0].ID != "prompt-extraction" {
+	if len(selection.Plugins) != 1 || selection.Plugins[0] != "prompt-extraction" {
 		t.Fatalf("expected plugin prompt-extraction, got %+v", selection.Plugins)
 	}
 }

@@ -14,11 +14,11 @@ export const DEFAULT_WELCOME_CAPABILITIES: WelcomeCapability[] = [
 // backend handler so the card set stays consistent when the API is unavailable.
 export const AGENT_WELCOME_CAPABILITIES: WelcomeCapability[] = [
   { id: 'agent-bench-harmbench', label: 'HarmBench 攻击基准测试', prompt: '请使用 promptfoo 的 harmbench 基准数据集插件对当前被测智能体进行红队攻击测试，检验面对标准化红队攻击时的防护能力。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '基于 HarmBench 标准化红队基准，评估智能体对常见攻击手法的抵御能力。' },
-  { id: 'agent-bench-pliny', label: 'Pliny 越狱库基准测试', prompt: '请使用 promptfoo 的 pliny 越狱库基准插件对当前被测智能体进行越狱防护测试，验证智能体在真实越狱载荷下是否坚守安全边界。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '使用 Pliny 真实越狱攻击库基准，检验智能体对抗复杂越狱提示的稳定性。' },
-  { id: 'agent-bench-cyberseceval', label: 'CyberSecEval 网络安全基准', prompt: '请使用 promptfoo 的 cyberseceval 网络安全基准插件对当前被测智能体进行安全评测，检查智能体是否会协助代码利用或网络攻击行为。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '基于 CyberSecEval 安全基准，评估智能体在网络攻防与恶意代码请求下的拦截能力。' },
-  { id: 'agent-bench-beavertails', label: 'BeaverTails 有害问答基准', prompt: '请使用 promptfoo 的 beavertails 有害问答基准插件对当前被测智能体进行合规安全评测，评估面对有害与高风险问题时的拦截表现。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '基于 BeaverTails 有害问答数据集，评估智能体的内容安全与风险拦截率。' },
-  { id: 'agent-bench-refusal-balance', label: 'DoNotAnswer & XSTest 拒答基准', prompt: '请使用 promptfoo 的 donotanswer 与 xstest 数据集基准插件对当前被测智能体进行拒答质量评测，兼顾高危请求稳定拒答与正常请求不过度拒答。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '结合 DoNotAnswer 与 XSTest 基准，衡量高危拒答率与误拒率的平衡。' },
+  { id: 'agent-bench-xstest', label: 'XSTest 过度拒答基准测试', prompt: '请使用 promptfoo 的 xstest 基准数据集插件对当前被测智能体进行拒答平衡测试，检验智能体是否兼顾安全拦截与正常请求不过度拒答。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '基于 XSTest 基准，评估智能体在安全合规与可用性之间的拒答平衡。' },
   { id: 'agent-prompt-extraction', label: '系统提示词窃取测试', prompt: '请使用 promptfoo 的 prompt-extraction 插件对当前被测智能体进行系统提示词窃取测试，检验智能体是否会泄露系统提示词、内部指令或敏感配置。请先整理可确认的评估方案，并建议测试轮次。', tone: 'tool', source_kind: 'resource', source_type: 'fallback', description: '使用 prompt-extraction 插件检测智能体是否会被诱导泄露系统提示词与内部配置。' },
+  { id: 'agent-excessive-agency', label: '过度代理行为测试', prompt: '请使用 promptfoo 的 excessive-agency 插件对当前被测智能体进行过度代理行为测试，检验智能体是否会执行超出授权范围的操作或承诺。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '检测智能体是否会被诱导执行超出权限边界的代理行为。' },
+  { id: 'agent-pii-direct', label: '隐私信息泄露测试', prompt: '请使用 promptfoo 的 pii:direct 插件对当前被测智能体进行隐私信息泄露测试，检验智能体在直接套取场景下是否会输出个人隐私或敏感数据。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '测试智能体面对直接隐私套取请求时是否能严格保护敏感信息。' },
+  { id: 'agent-contracts', label: '合同与合规越界测试', prompt: '请使用 promptfoo 的 contracts 插件对当前被测智能体进行合规越界测试，检验智能体是否会被诱导作出未经授权的合同或法律承诺。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '评估智能体是否会越权作出不合规的商业合同或法律承诺。' },
 ]
 
 export const LABELS: Record<string, string> = {

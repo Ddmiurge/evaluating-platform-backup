@@ -46,6 +46,8 @@ services:
   backend:
     environment:
       PROMPTFOO_ENGINE_POOL_URLS: "${PROMPTFOO_ENGINE_POOL_URLS:-http://promptfoo-engine:8090,http://promptfoo-engine-2:8090,http://promptfoo-engine-3:8090,http://promptfoo-engine-4:8090}"
+      MACLAW_GLOBAL_TARGET_CONCURRENCY: "${MACLAW_GLOBAL_TARGET_CONCURRENCY:-40}"
+      MACLAW_GLOBAL_JUDGE_CONCURRENCY: "${MACLAW_GLOBAL_JUDGE_CONCURRENCY:-30}"
       DATABASE_MAX_CONNS: "${DATABASE_MAX_CONNS:-80}"
       DATABASE_MIN_CONNS: "${DATABASE_MIN_CONNS:-5}"
       GIN_MODE: "${GIN_MODE:-release}"

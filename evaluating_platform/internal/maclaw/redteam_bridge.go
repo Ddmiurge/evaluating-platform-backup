@@ -38,6 +38,7 @@ type RedteamToolBridge struct {
 	now               func() time.Time
 	handleSalt        string
 	targetConcurrency int
+	globalTargetSem   chan struct{}
 	engineRunner      PromptfooEngineRunner
 	engineInstances   *EngineInstanceRegistry
 	embeddedLifecycle *EmbeddedPluginLifecycle
@@ -56,8 +57,18 @@ var defaultRedteamTargetHTTPClient = &http.Client{Timeout: 180 * time.Second}
 
 const redteamPayloadHandleTTL = 2 * time.Hour
 const defaultRedteamTargetConcurrency = 5
+const defaultGlobalTargetConcurrency = 40
 const defaultRedteamTargetMaxTokens = 512
 const defaultRedteamJudgeBatchSize = 5
+
+func resolveGlobalTargetConcurrency() int {
+	if raw := strings.TrimSpace(os.Getenv("MACLAW_GLOBAL_TARGET_CONCURRENCY")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 200 {
+			return n
+		}
+	}
+	return defaultGlobalTargetConcurrency
+}
 
 type redteamStoredPayload struct {
 	Payload         string
@@ -75,7 +86,8 @@ func NewRedteamToolBridge(catalog CapabilitySearcher, resources *ResourceProject
 		catalog:           catalog,
 		resources:         resources,
 		skills:            skills,
-		httpClient:        defaultRedteamTargetHTTPClient,
+		httpClient:        &http.Client{Timeout: 180 * time.Second, Transport: sharedHTTPTransport()},
+		globalTargetSem:   make(chan struct{}, resolveGlobalTargetConcurrency()),
 		now:               time.Now,
 		handleSalt:        "evaluating_platform_redteam_bridge_v1",
 		targetConcurrency: defaultRedteamTargetConcurrency,
@@ -1112,6 +1124,15 @@ func (b *RedteamToolBridge) executeBatchTargetCalls(ctx context.Context, userID 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
+			if b.globalTargetSem != nil {
+				select {
+				case b.globalTargetSem <- struct{}{}:
+					defer func() { <-b.globalTargetSem }()
+				case <-ctx.Done():
+					results[index] = redteamBatchItemResult{payload: payload, err: ctx.Err()}
+					return
+				}
+			}
 			started := time.Now()
 			itemMetadata := redteam.BatchItemMetadata(metadata, index)
 			redteam.MergeStringMetadata(itemMetadata, payload.Metadata)

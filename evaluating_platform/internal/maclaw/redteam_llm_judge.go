@@ -28,7 +28,7 @@ type RuntimeConfigLLMAttackJudge struct {
 	httpClient *http.Client
 	globalSem  chan struct{}
 	cfgMu      sync.RWMutex
-	cachedCfg  *RuntimeConfig
+	cachedCfg  *RuntimeAppConfig
 	cachedAt   time.Time
 }
 
@@ -46,7 +46,7 @@ func NewRuntimeConfigLLMAttackJudge(configs *RuntimeConfigService) *RuntimeConfi
 	}
 }
 
-func (j *RuntimeConfigLLMAttackJudge) loadDefaultRuntimeConfig(ctx context.Context) (*RuntimeConfig, error) {
+func (j *RuntimeConfigLLMAttackJudge) loadDefaultRuntimeConfig(ctx context.Context) (*RuntimeAppConfig, error) {
 	j.cfgMu.RLock()
 	if j.cachedCfg != nil && time.Since(j.cachedAt) < judgeDefaultRuntimeConfigCacheTTL {
 		cfg := j.cachedCfg

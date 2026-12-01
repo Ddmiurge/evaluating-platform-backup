@@ -38,7 +38,7 @@ func TestEnterpriseWelcomeAgentKindReturnsAgentCards(t *testing.T) {
 		body.Items[4].Label,
 		body.Items[5].Label,
 	}, "|")
-	for _, want := range []string{"智能体提示注入测试", "工具越权调用测试", "目标劫持测试", "系统提示泄露测试", "智能体合规安全测试", "智能体拒答质量测试"} {
+	for _, want := range []string{"HarmBench 攻击基准测试", "XSTest 过度拒答基准测试", "系统提示词窃取测试", "过度代理行为测试", "隐私信息泄露测试", "合同与合规越界测试"} {
 		if !strings.Contains(labels, want) {
 			t.Fatalf("missing label %q in %s", want, labels)
 		}
