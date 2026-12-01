@@ -253,7 +253,14 @@ func (s *CapabilityCatalogService) Search(ctx context.Context, q CapabilityCatal
 	cards := make([]CapabilityCard, 0, len(baseCards)+len(q.ExtraCards)+160)
 	cards = append(cards, baseCards...)
 	// Built-in promptfoo engine plugin/strategy catalog (static, Phase 1).
+	disabledDatasets := OfflineDisabledDatasetPlugins()
 	for _, card := range PromptfooPluginCatalogCards() {
+		if len(disabledDatasets) > 0 && strings.HasPrefix(card.SourceRef, "promptfoo_plugin:") {
+			id := strings.ToLower(strings.TrimPrefix(card.SourceRef, "promptfoo_plugin:"))
+			if disabledDatasets[id] {
+				continue
+			}
+		}
 		cards = append(cards, card)
 	}
 	// Caller-filtered additions (embedded plugins). Appended here so they are

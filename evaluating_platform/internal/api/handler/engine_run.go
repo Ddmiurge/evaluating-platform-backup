@@ -485,6 +485,27 @@ func writeEnginePreflightRejection(c *gin.Context, err error) bool {
 		return true
 	}
 
+	var datasetUnavailable *maclaw.EnginePluginDatasetUnavailableError
+	if errors.As(err, &datasetUnavailable) {
+		c.JSON(http.StatusConflict, gin.H{
+			"error":   datasetUnavailable.Error(),
+			"code":    datasetUnavailable.Code,
+			"plugins": datasetUnavailable.Plugins,
+		})
+		return true
+	}
+
+	var userQuota *maclaw.EngineUserActiveRunLimitError
+	if errors.As(err, &userQuota) {
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error":  userQuota.Error(),
+			"code":   maclaw.EngineErrUserActiveRunLimit,
+			"limit":  userQuota.Limit,
+			"active": userQuota.Active,
+		})
+		return true
+	}
+
 	var retiredStrategy *maclaw.EngineStrategyRetiredGuardError
 	if errors.As(err, &retiredStrategy) {
 		c.JSON(http.StatusConflict, gin.H{
@@ -632,6 +653,14 @@ func (h *EngineRunHandler) CreateRun(c *gin.Context) {
 	// and fails with `native_generation_no_test_cases`, which the user cannot act
 	// on.
 	if err := maclaw.ValidateEngineRunPluginConfig(plugins); err != nil {
+		writeEnginePreflightRejection(c, err)
+		return
+	}
+	if err := maclaw.ValidateEngineRunOfflineDatasetPlugins(plugins); err != nil {
+		writeEnginePreflightRejection(c, err)
+		return
+	}
+	if err := h.runs.CheckUserActiveRunQuota(c.Request.Context(), userID); err != nil {
 		writeEnginePreflightRejection(c, err)
 		return
 	}

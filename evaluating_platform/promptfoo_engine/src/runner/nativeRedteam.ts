@@ -1579,6 +1579,32 @@ export async function executeNativeRedteamRun(
   const maxConcurrency = Number.isFinite(rawRunConc)
     ? Math.max(1, Math.min(16, Math.floor(rawRunConc)))
     : 6;
+  // Independent generation-stage timeout (default 120s): aborts runs stuck in
+  // `generating_tests` (e.g., intermittent HuggingFace dataset fetches like
+  // pliny in offline/flaky networks) so they cannot hold a worker for 12m.
+  // Cleared as soon as the first probe progress callback fires.
+  const rawGenTimeout = Number(process.env.PROMPTFOO_ENGINE_GENERATION_TIMEOUT_MS ?? '120000');
+  const generationTimeoutMs = Number.isFinite(rawGenTimeout)
+    ? Math.max(15_000, Math.min(600_000, Math.floor(rawGenTimeout)))
+    : 120_000;
+  const runController = new AbortController();
+  const onParentAbort = () => runController.abort();
+  if (record.controller.signal.aborted) {
+    runController.abort();
+  } else {
+    record.controller.signal.addEventListener('abort', onParentAbort, { once: true });
+  }
+  let generationTimedOut = false;
+  let generationTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    generationTimedOut = true;
+    runController.abort();
+  }, generationTimeoutMs);
+  const clearGenerationTimer = () => {
+    if (generationTimer !== undefined) {
+      clearTimeout(generationTimer);
+      generationTimer = undefined;
+    }
+  };
   try {
     evalResult = await promptfoo.redteam.run({
       config: configPath,
@@ -1592,9 +1618,10 @@ export async function executeNativeRedteamRun(
       verbose: false,
       progressBar: false,
       maxConcurrency,
-      abortSignal: record.controller.signal,
+      abortSignal: runController.signal,
       logCallback: diagnosticLogCallback,
       progressCallback: (completed: number, total: number) => {
+        clearGenerationTimer();
         emit({
           run_id: request.run_id,
           phase: 'executing_probes',
@@ -1607,6 +1634,12 @@ export async function executeNativeRedteamRun(
   } catch (err) {
     if (record.controller.signal.aborted) {
       throw new EngineRunError('canceled', 'native generation canceled');
+    }
+    if (generationTimedOut) {
+      throw new EngineRunError(
+        'native_generation_dataset_unavailable',
+        `用例生成阶段超过 ${Math.round(generationTimeoutMs / 1000)}s 未完成（可能是外部数据集或生成模型不可达），已自动中止释放引擎。`,
+      );
     }
     // A baked package that broke its case contract is exact and actionable, so
     // it is checked before the refusal heuristic: "reword the purpose" would be
@@ -1629,6 +1662,9 @@ export async function executeNativeRedteamRun(
       NATIVE_ERR_PROMPTFOO_FAILED,
       `promptfoo native generation failed: ${errorMessage(err)}${diagnosticSuffix(diagnostics.excerpt())}`,
     );
+  } finally {
+    clearGenerationTimer();
+    record.controller.signal.removeEventListener('abort', onParentAbort);
   }
 
   // promptfoo returns undefined — not an error — when generation yields nothing.

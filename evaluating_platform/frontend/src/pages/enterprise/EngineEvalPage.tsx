@@ -26,7 +26,10 @@ import { reportService, triggerBrowserDownload } from '../../services/report'
  * 隐藏 `requires_remote_generation` 的条目，避免用户在下拉中看到大量无法在本环境调用的灰态选项；
  * 完整目录镜像仍保留在 ENGINE_PLUGIN_OPTIONS / ENGINE_STRATEGY_OPTIONS 中以满足后端一致性守卫。
  */
-const OFFLINE_UNAVAILABLE_DATASET_PLUGINS = new Set(['beavertails', 'pliny', 'donotanswer', 'cyberseceval'])
+// Mirrors backend PROMPTFOO_OFFLINE_DISABLED_PLUGINS default ("beavertails").
+// Intermittent datasets like pliny remain selectable and are bounded by the
+// engine's 120s generation-stage timeout (record 66 §5.2).
+const OFFLINE_UNAVAILABLE_DATASET_PLUGINS = new Set(['beavertails'])
 
 const ENGINE_PLUGIN_GROUPS = Object.entries(
   ENGINE_PLUGIN_OPTIONS

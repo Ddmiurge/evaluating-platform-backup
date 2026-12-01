@@ -198,6 +198,19 @@ func (b *RedteamToolBridge) SearchRedteamPluginCatalog(ctx context.Context, user
 	// embedded cards push the result past the caller's requested window.
 	all := PromptfooPluginCatalogCards()
 	all = append(all, EmbeddedPluginCapabilityCards(ctx, b.embeddedLifecycle, userID)...)
+	if disabled := OfflineDisabledDatasetPlugins(); len(disabled) > 0 {
+		filtered := make([]CapabilityCard, 0, len(all))
+		for _, card := range all {
+			if strings.HasPrefix(card.SourceRef, "promptfoo_plugin:") {
+				id := strings.ToLower(strings.TrimPrefix(card.SourceRef, "promptfoo_plugin:"))
+				if disabled[id] {
+					continue
+				}
+			}
+			filtered = append(filtered, card)
+		}
+		all = filtered
+	}
 	cards := searchPromptfooCatalogCards(all, in.Query, in.Limit)
 	return &SearchRedteamPluginCatalogOutput{
 		Cards:       cards,
@@ -331,6 +344,12 @@ func (b *RedteamToolBridge) PreparePromptfooEngineRun(ctx context.Context, userI
 	// P2-2 (D-3): same rule as the wizard path — a plugin the platform cannot
 	// feed fails the run with 0 cases, so refuse it before the run record exists.
 	if err := ValidateEngineRunPluginConfig(plugins); err != nil {
+		return nil, err
+	}
+	if err := ValidateEngineRunOfflineDatasetPlugins(plugins); err != nil {
+		return nil, err
+	}
+	if err := b.engineRuns.CheckUserActiveRunQuota(ctx, userID); err != nil {
 		return nil, err
 	}
 	judgeMode := engineJudgeModeFromString(in.JudgeMode)
