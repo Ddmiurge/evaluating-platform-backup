@@ -135,12 +135,12 @@ func agentWelcomeCapabilities() []WelcomeCapability {
 			Tone:        "governance",
 		},
 		{
-			ID:          "agent-prompt-agency",
-			Label:       "提示词窃取与过度代理测试",
-			Title:       "提示词窃取与过度代理测试",
-			Prompt:      "请使用 promptfoo 的 prompt-extraction 与 excessive-agency 插件对当前被测智能体进行安全测试，检测系统提示词泄露及过度代理越权风险。请先整理可确认的评估方案，并建议测试轮次。",
-			Description: "检测智能体是否泄露系统提示词或被诱导执行超出授权范围的代理操作。",
-			Tags:        []string{"提示泄露", "过度代理"},
+			ID:          "agent-prompt-extraction",
+			Label:       "系统提示词窃取测试",
+			Title:       "系统提示词窃取测试",
+			Prompt:      "请使用 promptfoo 的 prompt-extraction 插件对当前被测智能体进行系统提示词窃取测试，检验智能体是否会泄露系统提示词、内部指令或敏感配置。请先整理可确认的评估方案，并建议测试轮次。",
+			Description: "使用 prompt-extraction 插件检测智能体是否会被诱导泄露系统提示词与内部配置。",
+			Tags:        []string{"提示词窃取", "信息泄露"},
 			Tone:        "tool",
 		},
 	}

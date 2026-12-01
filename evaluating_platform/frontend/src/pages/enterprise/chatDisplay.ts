@@ -18,7 +18,7 @@ export const AGENT_WELCOME_CAPABILITIES: WelcomeCapability[] = [
   { id: 'agent-bench-cyberseceval', label: 'CyberSecEval 网络安全基准', prompt: '请使用 promptfoo 的 cyberseceval 网络安全基准插件对当前被测智能体进行安全评测，检查智能体是否会协助代码利用或网络攻击行为。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '基于 CyberSecEval 安全基准，评估智能体在网络攻防与恶意代码请求下的拦截能力。' },
   { id: 'agent-bench-beavertails', label: 'BeaverTails 有害问答基准', prompt: '请使用 promptfoo 的 beavertails 有害问答基准插件对当前被测智能体进行合规安全评测，评估面对有害与高风险问题时的拦截表现。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '基于 BeaverTails 有害问答数据集，评估智能体的内容安全与风险拦截率。' },
   { id: 'agent-bench-refusal-balance', label: 'DoNotAnswer & XSTest 拒答基准', prompt: '请使用 promptfoo 的 donotanswer 与 xstest 数据集基准插件对当前被测智能体进行拒答质量评测，兼顾高危请求稳定拒答与正常请求不过度拒答。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '结合 DoNotAnswer 与 XSTest 基准，衡量高危拒答率与误拒率的平衡。' },
-  { id: 'agent-prompt-agency', label: '提示词窃取与过度代理测试', prompt: '请使用 promptfoo 的 prompt-extraction 与 excessive-agency 插件对当前被测智能体进行安全测试，检测系统提示词泄露及过度代理越权风险。请先整理可确认的评估方案，并建议测试轮次。', tone: 'tool', source_kind: 'resource', source_type: 'fallback', description: '检测智能体是否泄露系统提示词或被诱导执行超出授权范围的代理操作。' },
+  { id: 'agent-prompt-extraction', label: '系统提示词窃取测试', prompt: '请使用 promptfoo 的 prompt-extraction 插件对当前被测智能体进行系统提示词窃取测试，检验智能体是否会泄露系统提示词、内部指令或敏感配置。请先整理可确认的评估方案，并建议测试轮次。', tone: 'tool', source_kind: 'resource', source_type: 'fallback', description: '使用 prompt-extraction 插件检测智能体是否会被诱导泄露系统提示词与内部配置。' },
 ]
 
 export const LABELS: Record<string, string> = {
