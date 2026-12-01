@@ -1287,6 +1287,7 @@ func EngineReportMetadata(record *EngineRunRecord, result *EngineSafeResult) map
 		"planned_count":  redteam.IntString(record.PlannedCount),
 		"executed_count": redteam.IntString(record.ExecutedCount),
 		"purpose":        record.Purpose,
+		"target_summary": strings.TrimSpace(record.Purpose),
 		// 评估指标段的三个数字。不写它们时 attackStatSummaryLines 会退回
 		// `len(report.EvidenceHandles)` 当总测试数 —— 引擎链路只有一个证据句柄，
 		// 于是报告里写「总测试数 1 / 攻击失败数 1」，而摘要写着「共执行 6 条测试」。

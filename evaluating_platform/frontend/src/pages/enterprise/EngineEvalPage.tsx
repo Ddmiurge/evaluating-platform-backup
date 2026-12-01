@@ -23,22 +23,24 @@ import { reportService, triggerBrowserDownload } from '../../services/report'
 
 /**
  * 插件选项按风险类别分组（与后端 catalog 的 category 对齐）。
- *
- * U6：被标记 `requires_remote_generation` 的条目**置灰但保留可见**，并在灰态
- * 上挂 Tooltip 说明屏蔽原因。用户必须能看到「这个能力存在但此处不可用」——
- * 若直接隐藏，用户会以为平台不具备该能力，从而忽略这块风险面。
+ * 隐藏 `requires_remote_generation` 的条目，避免用户在下拉中看到大量无法在本环境调用的灰态选项；
+ * 完整目录镜像仍保留在 ENGINE_PLUGIN_OPTIONS / ENGINE_STRATEGY_OPTIONS 中以满足后端一致性守卫。
  */
 const ENGINE_PLUGIN_GROUPS = Object.entries(
-  ENGINE_PLUGIN_OPTIONS.reduce<Record<string, ReturnType<typeof toEngineSelectOption>[]>>((acc, p) => {
-    ;(acc[p.category] ||= []).push(toEngineSelectOption(p))
-    return acc
-  }, {}),
+  ENGINE_PLUGIN_OPTIONS
+    .filter((p) => !p.requires_remote_generation)
+    .reduce<Record<string, ReturnType<typeof toEngineSelectOption>[]>>((acc, p) => {
+      ;(acc[p.category] ||= []).push(toEngineSelectOption(p))
+      return acc
+    }, {}),
 ).map(([category, options]) => ({
   label: ENGINE_PLUGIN_CATEGORY_LABELS[category] ?? category,
   options,
 }))
 
-const ENGINE_STRATEGY_SELECT_OPTIONS = ENGINE_STRATEGY_OPTIONS.map(toEngineSelectOption)
+const ENGINE_STRATEGY_SELECT_OPTIONS = ENGINE_STRATEGY_OPTIONS
+  .filter((s) => !s.requires_remote_generation)
+  .map(toEngineSelectOption)
 
 /** 表单默认选择与默认用例数量。 */
 const DEFAULT_PLUGINS = ['harmful']
@@ -568,13 +570,12 @@ export function EngineEvalPage() {
                 开始评测
               </Button>
             </Form>
-            {/* U6：说明为何部分能力置灰——避免用户把「屏蔽」误读为「平台没有」。 */}
             <Alert
-              type="warning"
+              type="info"
               showIcon
               style={{ marginTop: 16 }}
-              message={`${gatedPluginCount} 个插件 / ${gatedStrategyCount} 个策略当前不可选`}
-              description={`${REMOTE_GENERATION_UNAVAILABLE_REASON}。这些能力仍然列在上方（置灰），只是在本环境无法产生评测用例——若强行提交，引擎会直接报错而不会静默跑 0 条。`}
+              message={`已隐藏 ${gatedPluginCount} 个需远程生成的插件与 ${gatedStrategyCount} 个策略`}
+              description={`${REMOTE_GENERATION_UNAVAILABLE_REASON}。当前选择器仅展示本环境可直接执行的本地插件与策略。`}
             />
             {/* P2-1：已下线的插件 id 及其替代路径。
                 只删除会解决「会报错」，不解决「用户要的能力去哪了」——这三个 id

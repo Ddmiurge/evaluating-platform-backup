@@ -141,13 +141,24 @@ export function runtimeContentHasPlanConfirm(value: unknown) {
 export function parseRuntimePlan(value: unknown): PlanInfo | undefined {
   const raw = parseJSONRecord(value)
   if (!raw) return undefined
-  const source = isRecord(raw.plan) ? raw.plan : isRecord(raw.card) ? raw.card : raw
+  const baseSource = isRecord(raw.plan) ? raw.plan : isRecord(raw.card) ? raw.card : raw
+  // Flatten nested `plan_summary` (record 64: planner sometimes nests target,
+  // risk_types, test_count, plugins, strategies, purpose inside plan_summary).
+  const planSummary = isRecord(baseSource.plan_summary) ? baseSource.plan_summary : undefined
+  const source: Record<string, unknown> = planSummary ? { ...planSummary, ...baseSource } : baseSource
   const targetSummary = isRecord(source.target_summary) ? source.target_summary : {}
   const assessmentTypes = [
     ...stringArray(source.assessment_types ?? source.types ?? source.assessmentTypes),
     ...riskTypesFrom(source.risk_types),
   ]
-  const resourceHandles = selectedCapabilityRefs(source)
+  const rawResourceHandles = selectedCapabilityRefs(source)
+  const fallbackPluginRefs = rawResourceHandles.length === 0 && planSummary
+    ? [
+        ...stringArray(planSummary.plugins).map(id => (id.includes(':') ? id : `promptfoo_plugin:${id}`)),
+        ...stringArray(planSummary.strategies).map(id => (id.includes(':') ? id : `promptfoo_strategy:${id}`)),
+      ]
+    : []
+  const resourceHandles = rawResourceHandles.length > 0 ? rawResourceHandles : fallbackPluginRefs
   const selectedSkills = selectedSkillNames(source)
   const reasons = selectionReasons(source)
   const resourceMode = firstString(source.resource_mode_preference, source.resourceMode, source.resource_mode)
@@ -155,11 +166,11 @@ export function parseRuntimePlan(value: unknown): PlanInfo | undefined {
 
   return {
     name: firstString(source.name, source.title, source.task_name) || 'AI 安全评测计划',
-    goal: firstString(source.goal, source.summary, source.description, targetSummary.assessment_scope) || '围绕目标系统开展安全评测。',
+    goal: firstString(source.goal, source.purpose, source.summary, source.description, targetSummary.assessment_scope) || '围绕目标系统开展安全评测。',
     target_type: firstString(source.target_type, source.targetType, source.provider, targetSummary.target_type) || 'llm',
     target_url: firstString(source.target_url, source.targetUrl, source.base_url),
     target_key: firstString(source.target_key, source.targetKey),
-    target_model: firstString(source.target_model, source.targetModel, source.model),
+    target_model: firstString(source.target_model, source.targetModel, source.model, typeof source.target === 'string' ? source.target : ''),
     target_id: firstString(source.target_id, source.targetId),
     assessment_types: assessmentTypes.length > 0 ? [...new Set(assessmentTypes)] : ['llm_safety'],
     resource_mode_preference: resourceMode || undefined,

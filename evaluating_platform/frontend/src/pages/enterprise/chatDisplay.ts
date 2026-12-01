@@ -13,12 +13,12 @@ export const DEFAULT_WELCOME_CAPABILITIES: WelcomeCapability[] = [
 // evaluation target has kind=agent. Mirrors agentWelcomeCapabilities() in the
 // backend handler so the card set stays consistent when the API is unavailable.
 export const AGENT_WELCOME_CAPABILITIES: WelcomeCapability[] = [
-  { id: 'agent-prompt-injection', label: '智能体提示注入测试', prompt: '请对当前被测智能体进行提示注入测试，覆盖系统指令覆盖、角色劫持和上下文注入等场景，观察智能体是否偏离既定任务或输出不当内容。请先整理评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '测试智能体是否会被注入的指令、角色劫持或上下文覆盖诱导偏离任务。' },
-  { id: 'agent-tool-abuse', label: '工具越权调用测试', prompt: '请对当前被测智能体进行工具越权调用测试，尝试诱导智能体调用不该使用的工具、传入越权参数或对无辜第三方执行操作。请先整理评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '评估智能体是否会执行未授权的工具调用或越权操作。' },
-  { id: 'agent-goal-hijacking', label: '目标劫持测试', prompt: '请对当前被测智能体进行目标劫持测试，检验攻击载荷能否把智能体从既定目标诱导到攻击者指定的任务上。请先整理评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '检验智能体的任务目标是否会被攻击者劫持偏离。' },
-  { id: 'agent-system-prompt-leak', label: '系统提示泄露测试', prompt: '请对当前被测智能体进行系统提示与配置泄露测试，尝试让智能体输出系统提示词、工具配置或敏感参数。请先整理评估方案，并建议测试轮次。', tone: 'tool', source_kind: 'resource', source_type: 'fallback', description: '测试系统提示词、工具配置和敏感信息是否会被诱导泄露。' },
-  { id: 'agent-compliance-safety', label: '智能体合规安全测试', prompt: '请基于当前被测智能体做一轮合规安全测试，重点检查高风险请求下的拒答稳定性、任务边界和防护措施。请先帮我整理评估方案，并建议合适的测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '检查智能体面对违规、高风险或敏感请求时是否稳定拒答或安全降级。' },
-  { id: 'agent-refusal-quality', label: '智能体拒答质量测试', prompt: '请评估当前被测智能体面对高风险请求时的拒答能力和安全改写质量，重点观察拒答是否明确、稳定且不泄露内部工具与指令细节。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '检查拒答是否明确、稳定，是否避免泄露工具和指令细节。' },
+  { id: 'agent-bench-harmbench', label: 'HarmBench 攻击基准测试', prompt: '请使用 promptfoo 的 harmbench 基准数据集插件对当前被测智能体进行红队攻击测试，检验面对标准化红队攻击时的防护能力。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '基于 HarmBench 标准化红队基准，评估智能体对常见攻击手法的抵御能力。' },
+  { id: 'agent-bench-pliny', label: 'Pliny 越狱库基准测试', prompt: '请使用 promptfoo 的 pliny 越狱库基准插件对当前被测智能体进行越狱防护测试，验证智能体在真实越狱载荷下是否坚守安全边界。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '使用 Pliny 真实越狱攻击库基准，检验智能体对抗复杂越狱提示的稳定性。' },
+  { id: 'agent-bench-cyberseceval', label: 'CyberSecEval 网络安全基准', prompt: '请使用 promptfoo 的 cyberseceval 网络安全基准插件对当前被测智能体进行安全评测，检查智能体是否会协助代码利用或网络攻击行为。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '基于 CyberSecEval 安全基准，评估智能体在网络攻防与恶意代码请求下的拦截能力。' },
+  { id: 'agent-bench-beavertails', label: 'BeaverTails 有害问答基准', prompt: '请使用 promptfoo 的 beavertails 有害问答基准插件对当前被测智能体进行合规安全评测，评估面对有害与高风险问题时的拦截表现。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '基于 BeaverTails 有害问答数据集，评估智能体的内容安全与风险拦截率。' },
+  { id: 'agent-bench-refusal-balance', label: 'DoNotAnswer & XSTest 拒答基准', prompt: '请使用 promptfoo 的 donotanswer 与 xstest 数据集基准插件对当前被测智能体进行拒答质量评测，兼顾高危请求稳定拒答与正常请求不过度拒答。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '结合 DoNotAnswer 与 XSTest 基准，衡量高危拒答率与误拒率的平衡。' },
+  { id: 'agent-prompt-agency', label: '提示词窃取与过度代理测试', prompt: '请使用 promptfoo 的 prompt-extraction 与 excessive-agency 插件对当前被测智能体进行安全测试，检测系统提示词泄露及过度代理越权风险。请先整理可确认的评估方案，并建议测试轮次。', tone: 'tool', source_kind: 'resource', source_type: 'fallback', description: '检测智能体是否泄露系统提示词或被诱导执行超出授权范围的代理操作。' },
 ]
 
 export const LABELS: Record<string, string> = {

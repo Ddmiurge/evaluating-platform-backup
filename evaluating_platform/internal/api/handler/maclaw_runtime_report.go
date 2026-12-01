@@ -250,18 +250,66 @@ func runtimePlanPayloadJSON(content string) (map[string]any, bool) {
 	if !ok {
 		return nil, false
 	}
-	plan, ok := body["plan"].(map[string]any)
-	if !ok {
-		return body, true
+	var out map[string]any
+	if plan, ok := body["plan"].(map[string]any); ok {
+		out = make(map[string]any, len(plan)+4)
+		for key, value := range plan {
+			out[key] = value
+		}
+		for _, key := range []string{"response_source", "evaluation_event_type", "target_type", "selected_capability_refs", "selection_reasons"} {
+			if _, exists := out[key]; !exists {
+				if value := body[key]; value != nil {
+					out[key] = value
+				}
+			}
+		}
+	} else {
+		out = make(map[string]any, len(body)+8)
+		for key, value := range body {
+			out[key] = value
+		}
 	}
-	out := make(map[string]any, len(plan)+2)
-	for key, value := range plan {
-		out[key] = value
-	}
-	for _, key := range []string{"response_source", "evaluation_event_type"} {
-		if _, exists := out[key]; !exists {
-			if value := body[key]; value != nil {
+	// Flatten nested `plan_summary` (observed in record 64: planner occasionally
+	// places target / risk_types / test_count / plugins / strategies / purpose
+	// inside `plan_summary` instead of top-level keys). Top-level keys always win.
+	if summary, ok := out["plan_summary"].(map[string]any); ok {
+		for key, value := range summary {
+			if value == nil {
+				continue
+			}
+			if _, exists := out[key]; !exists {
 				out[key] = value
+			}
+		}
+		if _, exists := out["target_summary"]; !exists {
+			if targetVal, ok := summary["target"]; ok && targetVal != nil {
+				out["target_summary"] = targetVal
+			}
+		}
+		if _, exists := out["selected_capability_refs"]; !exists {
+			var refs []any
+			if plugins, ok := summary["plugins"].([]any); ok {
+				for _, p := range plugins {
+					if s := strings.TrimSpace(fmtAnyString(p)); s != "" {
+						if !strings.Contains(s, ":") {
+							s = "promptfoo_plugin:" + s
+						}
+						refs = append(refs, s)
+					}
+				}
+			}
+			if strategies, ok := summary["strategies"].([]any); ok {
+				for _, st := range strategies {
+					if s := strings.TrimSpace(fmtAnyString(st)); s != "" {
+						if !strings.Contains(s, ":") {
+							s = "promptfoo_strategy:" + s
+						}
+						refs = append(refs, s)
+					}
+				}
+			}
+			if len(refs) > 0 {
+				out["selected_capability_refs"] = refs
 			}
 		}
 	}

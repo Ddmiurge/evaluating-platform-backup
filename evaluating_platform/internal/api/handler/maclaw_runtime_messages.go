@@ -203,7 +203,7 @@ func planConfirmExecutionRequirements(content string, overrideTestCount int, tar
 }
 
 func planHasTargetSummary(body map[string]any) bool {
-	for _, key := range []string{"target_id", "targetId", "target_type", "targetType", "target_model", "targetModel", "target_url", "targetUrl"} {
+	for _, key := range []string{"target", "target_id", "targetId", "target_type", "targetType", "target_model", "targetModel", "target_url", "targetUrl"} {
 		if strings.TrimSpace(fmtAnyString(body[key])) != "" {
 			return true
 		}
