@@ -562,10 +562,42 @@ func (j *RuntimeConfigLLMAttackJudge) callProvider(ctx context.Context, provider
 		client = http.DefaultClient
 	}
 	wire := strings.ToLower(strings.TrimSpace(provider.WireAPI))
-	if wire == "responses" || wire == "response" {
-		return j.callResponsesAPI(ctx, client, provider, prompt)
+	callOnce := func(p RuntimeLLMProvider) (string, error) {
+		if wire == "responses" || wire == "response" {
+			return j.callResponsesAPI(ctx, client, p, prompt)
+		}
+		return j.callChatCompletionsAPI(ctx, client, p, prompt)
 	}
-	return j.callChatCompletionsAPI(ctx, client, provider, prompt)
+	keys := ResolveLLMAPIKeys(provider.Key)
+	if len(keys) == 0 {
+		return callOnce(provider)
+	}
+	maxAttempts := len(keys)
+	if maxAttempts > 3 {
+		maxAttempts = 3
+	}
+	var lastErr error
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		p := provider
+		p.Key = defaultLLMKeyPool.PickKey(keys)
+		out, err := callOnce(p)
+		if err == nil {
+			return out, nil
+		}
+		lastErr = err
+		if !isUpstreamRateLimitError(err) {
+			return "", err
+		}
+		defaultLLMKeyPool.MarkRateLimited(p.Key, defaultLLMKeyCooldown)
+		if attempt+1 < maxAttempts {
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * 300 * time.Millisecond):
+			}
+		}
+	}
+	return "", lastErr
 }
 
 func redteamJudgeMaxTokens() int {

@@ -24,7 +24,7 @@ flowchart TB
 
     BFF -->|"对话规划 / Skill"| MaClaw["MaClawSrv<br/>(多租户规划与 Skill 执行)"]
     BFF -->|"读写任务与报告"| PG[("PostgreSQL<br/>(max_connections=200)<br/>engine_runs.engine_base_url 粘性路由")]
-    BFF -.->|"第二批接入"| Redis[("Redis<br/>(限流 / 任务态 / 多副本共享)")]
+    BFF -->|"分布式限流"| Redis[("Redis<br/>(RateLimitWithRedis + 内存回落)")]
 
     subgraph EngPool ["Promptfoo 共享引擎池 (docker-compose.engine-pool.yml)"]
         E1["promptfoo-engine (独立 tmpfs)"]
@@ -55,7 +55,18 @@ flowchart TB
 
 ---
 
-## 3. 部署启用方式
+## 3. 第二批改造清单（上游抗 429 + 分布式限流 + 8 实例一键扩容）
+
+| 模块 | 改造点 | 关键配置 / 环境变量 |
+|---|---|---|
+| **上游 LLM 多 Key 轮询与 429 自动冷却** | `LLMKeyPool`（`internal/maclaw/llm_key_pool.go`）支持将管理员模型配置中的逗号分隔 Key 与 `MACLAW_LLM_API_KEY_POOL` 合并去重并轮询分发（覆盖判定模型 `RuntimeConfigLLMAttackJudge` 与引擎生成凭证 `ResolveEngineGenerationCredentialForUser`）；单 Key 命中 HTTP 429 后自动冷却 30s 并自动切到下一个健康 Key 重试；冷却表仅存 Key 的 SHA-256 摘要，不落明文 | `MACLAW_LLM_API_KEY_POOL`（逗号分隔，可选；未设时与单 Key 行为一致） |
+| **Redis 分布式限流激活** | `middleware.RateLimitWithRedis(rdb, 600, time.Minute)` 接入现有 Redis（500ms 超时保护），Redis 不可用时自动 fail-open 回落内存限流（含 `>1000` 键惰性淘汰），为未来多 BFF 副本共享限流计数器铺路 | `REDIS_ADDR`（已默认接入） |
+| **单用户活跃并发配额** | `GuardActiveEngineRunQuota` 在向导提交与对话确认入口限制单用户同时在途任务数，防止单人连点占满共享引擎池 | `MACLAW_MAX_ACTIVE_RUNS_PER_USER=2` |
+| **8 实例一键扩容 Profile** | `docker-compose.engine-pool.yml` 预置 `promptfoo-engine-5..8`（`profiles: ["pool8"]`）及独立持久化卷，默认启动仍为 4 实例，压测或 50 人全负载时一键拉起 8 实例 | `--profile pool8` + 8 节点 `PROMPTFOO_ENGINE_POOL_URLS` |
+
+---
+
+## 4. 部署启用方式
 
 ### 默认模式（单引擎，向后 100% 兼容）
 ```bash
@@ -63,8 +74,15 @@ cd evaluating_platform
 docker compose up -d
 ```
 
-### 50 人并发引擎池模式（4 实例起步，可按需复制扩至 8～12 个）
+### 50 人并发引擎池模式（4 实例起步）
 ```bash
 cd evaluating_platform
 docker compose -f docker-compose.yml -f docker-compose.engine-pool.yml up -d
+```
+
+### 50 人高负载 8 实例模式（启用 `pool8` profile）
+```bash
+cd evaluating_platform
+PROMPTFOO_ENGINE_POOL_URLS="http://promptfoo-engine:8090,http://promptfoo-engine-2:8090,http://promptfoo-engine-3:8090,http://promptfoo-engine-4:8090,http://promptfoo-engine-5:8090,http://promptfoo-engine-6:8090,http://promptfoo-engine-7:8090,http://promptfoo-engine-8:8090" \
+  docker compose -f docker-compose.yml -f docker-compose.engine-pool.yml --profile pool8 up -d
 ```

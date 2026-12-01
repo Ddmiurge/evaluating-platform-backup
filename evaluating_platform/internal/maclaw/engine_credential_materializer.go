@@ -141,10 +141,14 @@ func engineGenFromConfig(cfg *RuntimeAppConfig) *EngineGenCredential {
 		return nil
 	}
 	baseURL = normalizeOpenAIBaseURL(baseURL)
+	apiKey := strings.TrimSpace(llm.Key)
+	if keys := ResolveLLMAPIKeys(apiKey); len(keys) > 0 {
+		apiKey = defaultLLMKeyPool.PickKey(keys)
+	}
 	return &EngineGenCredential{
 		BaseURL: baseURL,
 		Model:   model,
-		APIKey:  strings.TrimSpace(llm.Key),
+		APIKey:  apiKey,
 	}
 }
 

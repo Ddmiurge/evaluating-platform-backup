@@ -1,9 +1,9 @@
 # 50-user concurrency horizontal shared Promptfoo engine pool override.
-# Usage:
+# Usage (4 engine workers):
 #   docker compose -f docker-compose.yml -f docker-compose.engine-pool.yml up -d
-#
-# Adds promptfoo-engine-2..4 beside the default promptfoo-engine (4 concurrent
-# evaluation workers total). Duplicate a 6-line block below to scale to 8-12.
+# Usage (8 engine workers via pool8 profile):
+#   PROMPTFOO_ENGINE_POOL_URLS="http://promptfoo-engine:8090,http://promptfoo-engine-2:8090,http://promptfoo-engine-3:8090,http://promptfoo-engine-4:8090,http://promptfoo-engine-5:8090,http://promptfoo-engine-6:8090,http://promptfoo-engine-7:8090,http://promptfoo-engine-8:8090" \
+#     docker compose -f docker-compose.yml -f docker-compose.engine-pool.yml --profile pool8 up -d
 
 x-promptfoo-pool-node: &promptfoo-pool-node
   image: evaluating_platform-promptfoo-engine:latest
@@ -50,6 +50,7 @@ services:
       MACLAW_GLOBAL_TARGET_CONCURRENCY: "${MACLAW_GLOBAL_TARGET_CONCURRENCY:-40}"
       MACLAW_GLOBAL_JUDGE_CONCURRENCY: "${MACLAW_GLOBAL_JUDGE_CONCURRENCY:-30}"
       MACLAW_MAX_ACTIVE_RUNS_PER_USER: "${MACLAW_MAX_ACTIVE_RUNS_PER_USER:-2}"
+      MACLAW_LLM_API_KEY_POOL: "${MACLAW_LLM_API_KEY_POOL:-}"
       PROMPTFOO_OFFLINE_DISABLED_PLUGINS: "${PROMPTFOO_OFFLINE_DISABLED_PLUGINS:-beavertails}"
       DATABASE_MAX_CONNS: "${DATABASE_MAX_CONNS:-80}"
       DATABASE_MIN_CONNS: "${DATABASE_MIN_CONNS:-5}"
@@ -84,7 +85,43 @@ services:
       - promptfoo_engine_data_4:/data/runs
       - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
 
+  promptfoo-engine-5:
+    <<: *promptfoo-pool-node
+    profiles: ["pool8"]
+    container_name: ep_promptfoo_engine_5
+    volumes:
+      - promptfoo_engine_data_5:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
+  promptfoo-engine-6:
+    <<: *promptfoo-pool-node
+    profiles: ["pool8"]
+    container_name: ep_promptfoo_engine_6
+    volumes:
+      - promptfoo_engine_data_6:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
+  promptfoo-engine-7:
+    <<: *promptfoo-pool-node
+    profiles: ["pool8"]
+    container_name: ep_promptfoo_engine_7
+    volumes:
+      - promptfoo_engine_data_7:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
+  promptfoo-engine-8:
+    <<: *promptfoo-pool-node
+    profiles: ["pool8"]
+    container_name: ep_promptfoo_engine_8
+    volumes:
+      - promptfoo_engine_data_8:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
 volumes:
   promptfoo_engine_data_2:
   promptfoo_engine_data_3:
   promptfoo_engine_data_4:
+  promptfoo_engine_data_5:
+  promptfoo_engine_data_6:
+  promptfoo_engine_data_7:
+  promptfoo_engine_data_8:

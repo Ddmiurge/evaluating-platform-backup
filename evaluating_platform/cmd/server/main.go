@@ -321,7 +321,7 @@ func main() {
 	// while an evaluation is active (≈240 req/min per user). 100/min throttled
 	// that polling and made the job tracker give up on healthy runs; keep a
 	// limit well above the polling load for abuse protection only.
-	auth.Use(middleware.RateLimit(600, time.Minute))
+	auth.Use(middleware.RateLimitWithRedis(rdb, 600, time.Minute))
 	{
 		auth.GET("/auth/me", authHandler.Me)
 
