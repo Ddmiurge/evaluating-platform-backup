@@ -246,27 +246,24 @@ func (h *EngineRunHandler) SetEngineInstances(registry *maclaw.EngineInstanceReg
 // one-dispatcher rule from P2-2). The recorded base URL is empty for shared
 // runs, so every pre-P26 run (and every existing test) is unchanged.
 func (h *EngineRunHandler) submitClient(ctx context.Context, userID uuid.UUID, codeStrategyIDs []string) (engineClient, string, error) {
-	if !h.instances.Enabled() {
+	if !h.instances.Enabled() && !h.instances.HasSharedPool() {
 		return h.engine, "", nil
 	}
 	client, dedicated := h.instances.Resolve(ctx, userID)
-	if len(codeStrategyIDs) > 0 && !dedicated {
+	if h.instances.Enabled() && len(codeStrategyIDs) > 0 && !dedicated {
 		return nil, "", &maclaw.EngineCodeStrategyNoDedicatedError{Strategies: codeStrategyIDs}
 	}
 	if dedicated && client != nil {
 		return client, client.BaseURL(), nil
 	}
+	if h.instances.HasSharedPool() && client != nil {
+		return client, client.BaseURL(), nil
+	}
 	return h.engine, "", nil
 }
 
-// lifecycleClient routes an EXISTING run's GetRun/Cancel/Stream to the engine
-// instance the run started on (record.EngineBaseURL). ok=false ONLY when a
-// dedicated run's instance has vanished — the caller answers 503 rather than
-// driving the run on the wrong engine (a live run polled against a different
-// instance 404s and reads as "still queued" forever — the ghost-run shape this
-// project already refuses in U5 and record 40).
 func (h *EngineRunHandler) lifecycleClient(ctx context.Context, userID uuid.UUID, record *maclaw.EngineRunRecord) (engineClient, bool) {
-	if !h.instances.Enabled() || record == nil || strings.TrimSpace(record.EngineBaseURL) == "" {
+	if (!h.instances.Enabled() && !h.instances.HasSharedPool()) || record == nil || strings.TrimSpace(record.EngineBaseURL) == "" {
 		return h.engine, true
 	}
 	client, ok := h.instances.ResolveForRun(ctx, userID, record.EngineBaseURL)

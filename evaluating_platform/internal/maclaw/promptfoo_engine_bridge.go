@@ -144,26 +144,26 @@ func (b *RedteamToolBridge) SetEngineInstances(registry *EngineInstanceRegistry)
 // selected but the tenant has no dedicated engine; the confirm handler routes
 // it through writeEnginePreflightRejection.
 func (b *RedteamToolBridge) submitRunnerFor(ctx context.Context, userID uuid.UUID, codeStrategyIDs []string) (runner PromptfooEngineRunner, baseURL string, refusal error) {
-	if !b.engineInstances.Enabled() {
+	if !b.engineInstances.Enabled() && !b.engineInstances.HasSharedPool() {
 		return b.engineRunner, "", nil
 	}
 	client, dedicated := b.engineInstances.Resolve(ctx, userID)
-	if len(codeStrategyIDs) > 0 && !dedicated {
+	if b.engineInstances.Enabled() && len(codeStrategyIDs) > 0 && !dedicated {
 		return nil, "", &EngineCodeStrategyNoDedicatedError{Strategies: codeStrategyIDs}
 	}
 	if dedicated && client != nil {
+		return client, client.BaseURL(), nil
+	}
+	if b.engineInstances.HasSharedPool() && client != nil {
 		return client, client.BaseURL(), nil
 	}
 	return b.engineRunner, "", nil
 }
 
 // runRunner routes an EXISTING run's lifecycle (poll/result) to the instance it
-// started on (record.EngineBaseURL). ok=false only when a dedicated run's
-// instance has vanished — callers must NOT fall through to the shared engine,
-// because a live run polled against the wrong instance 404s into a permanent
-// "still queued" ghost (the shape refused in U5 and record 40).
+// started on (record.EngineBaseURL).
 func (b *RedteamToolBridge) runRunner(ctx context.Context, userID uuid.UUID, record *EngineRunRecord) (PromptfooEngineRunner, bool) {
-	if !b.engineInstances.Enabled() || record == nil || strings.TrimSpace(record.EngineBaseURL) == "" {
+	if (!b.engineInstances.Enabled() && !b.engineInstances.HasSharedPool()) || record == nil || strings.TrimSpace(record.EngineBaseURL) == "" {
 		return b.engineRunner, true
 	}
 	client, ok := b.engineInstances.ResolveForRun(ctx, userID, record.EngineBaseURL)
@@ -832,6 +832,15 @@ func (b *RedteamToolBridge) pollEngineRun(ctx context.Context, runner PromptfooE
 			return status, ctx.Err()
 		}
 		if time.Now().After(deadline) {
+			// Best-effort cancel on the engine so timed-out runs do not remain
+			// as zombies blocking subsequent users in the FIFO queue.
+			if canceler, ok := runner.(interface {
+				CancelRun(context.Context, string) error
+			}); ok {
+				cancelCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = canceler.CancelRun(cancelCtx, runID)
+				cancel()
+			}
 			return status, errors.New("engine run timed out")
 		}
 		select {

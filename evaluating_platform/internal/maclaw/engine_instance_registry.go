@@ -20,6 +20,8 @@ import (
 	"context"
 	"log"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -77,11 +79,15 @@ type EngineInstanceMappingStore interface {
 // Zero value / nil registry / enabled=false all mean "shared instance for
 // everyone" — exactly the pre-P26 behavior.
 type EngineInstanceRegistry struct {
-	enabled        bool
-	shared         *PromptfooEngineClient
-	mappings       EngineInstanceMappingStore
-	keys           *appcrypto.KeyStore
-	timeoutSeconds int
+	enabled         bool
+	shared          *PromptfooEngineClient
+	sharedPool      []*PromptfooEngineClient
+	sharedPoolByURL map[string]*PromptfooEngineClient
+	poolMu          sync.RWMutex
+	poolCursor      uint64
+	mappings        EngineInstanceMappingStore
+	keys            *appcrypto.KeyStore
+	timeoutSeconds  int
 }
 
 func NewEngineInstanceRegistry(enabled bool, shared *PromptfooEngineClient, mappings EngineInstanceMappingStore, keys *appcrypto.KeyStore, timeoutSeconds int) *EngineInstanceRegistry {
@@ -94,6 +100,79 @@ func NewEngineInstanceRegistry(enabled bool, shared *PromptfooEngineClient, mapp
 	}
 }
 
+// SetSharedPool configures a horizontal pool of stateless shared promptfoo-engine
+// containers (PROMPTFOO_ENGINE_POOL_URLS). When len(clients) > 1, new shared runs
+// are distributed round-robin across the pool and stick to their assigned node
+// via engine_runs.engine_base_url.
+func (r *EngineInstanceRegistry) SetSharedPool(clients []*PromptfooEngineClient) {
+	if r == nil {
+		return
+	}
+	pool := make([]*PromptfooEngineClient, 0, len(clients))
+	byURL := make(map[string]*PromptfooEngineClient, len(clients))
+	for _, c := range clients {
+		if c == nil || !c.Enabled() {
+			continue
+		}
+		u := strings.TrimRight(strings.TrimSpace(c.BaseURL()), "/")
+		if u == "" {
+			continue
+		}
+		if _, dup := byURL[u]; dup {
+			continue
+		}
+		byURL[u] = c
+		pool = append(pool, c)
+	}
+	r.poolMu.Lock()
+	r.sharedPool = pool
+	r.sharedPoolByURL = byURL
+	r.poolMu.Unlock()
+}
+
+// HasSharedPool reports whether a multi-instance shared engine pool is active.
+func (r *EngineInstanceRegistry) HasSharedPool() bool {
+	if r == nil {
+		return false
+	}
+	r.poolMu.RLock()
+	n := len(r.sharedPool)
+	r.poolMu.RUnlock()
+	return n > 1
+}
+
+// nextSharedClient selects the next shared engine instance from the pool
+// (round-robin), or falls back to the single shared client when unconfigured.
+func (r *EngineInstanceRegistry) nextSharedClient() *PromptfooEngineClient {
+	if r == nil {
+		return nil
+	}
+	r.poolMu.RLock()
+	pool := r.sharedPool
+	r.poolMu.RUnlock()
+	if len(pool) == 0 {
+		return r.shared
+	}
+	idx := atomic.AddUint64(&r.poolCursor, 1) - 1
+	return pool[idx%uint64(len(pool))]
+}
+
+func (r *EngineInstanceRegistry) sharedPoolClientByURL(recorded string) *PromptfooEngineClient {
+	if r == nil || recorded == "" {
+		return nil
+	}
+	r.poolMu.RLock()
+	client := r.sharedPoolByURL[recorded]
+	r.poolMu.RUnlock()
+	if client != nil {
+		return client
+	}
+	if r.shared != nil && strings.TrimRight(strings.TrimSpace(r.shared.BaseURL()), "/") == recorded {
+		return r.shared
+	}
+	return nil
+}
+
 // Enabled reports whether tenant routing is active in this deployment.
 func (r *EngineInstanceRegistry) Enabled() bool {
 	return r != nil && r.enabled && r.mappings != nil && r.keys != nil
@@ -101,46 +180,37 @@ func (r *EngineInstanceRegistry) Enabled() bool {
 
 // Resolve returns the engine client for one submitting user and whether it is
 // a DEDICATED instance. Every degradation path (no mapping row, empty URL,
-// undecryptable token, store error) returns the shared client rather than
-// failing the run: a routing lookup must never break non-code evaluations —
-// and for code runs the shared answer is exactly what triggers the 409, which
-// is the fail-closed direction.
-//
-// No client cache on purpose (the resolver-must-not-cache family): rotating a
-// tenant's token or URL must take effect on the next run, not the next restart.
+// undecryptable token, store error) returns a shared client rather than
+// failing the run.
 func (r *EngineInstanceRegistry) Resolve(ctx context.Context, userID uuid.UUID) (*PromptfooEngineClient, bool) {
 	if !r.Enabled() || userID == uuid.Nil {
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	mapping, err := r.mappings.GetByPlatformUserID(ctx, userID)
 	if err != nil {
 		log.Printf("[WARN] tenant engine mapping lookup degraded (user=%s): %v", userID, err)
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	if mapping == nil {
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	baseURL := strings.TrimRight(strings.TrimSpace(mapping.EngineBaseURL), "/")
 	if baseURL == "" {
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	if len(mapping.EngineTokenCiphertext) == 0 || strings.TrimSpace(mapping.EngineTokenKeyID) == "" {
-		// A URL without its token is a half-registration. Using the SHARED token
-		// against it would either 401 or (worse) authenticate a run the tenant
-		// did not configure — treat it as unregistered and let the code gate
-		// refuse loudly.
 		log.Printf("[WARN] tenant engine registration incomplete for user=%s (missing token); falling back to shared instance", userID)
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	key, err := r.keys.GetKey(mapping.EngineTokenKeyID)
 	if err != nil {
 		log.Printf("[WARN] tenant engine token key unavailable (user=%s): %v", userID, err)
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	token, err := appcrypto.Decrypt(mapping.EngineTokenCiphertext, key)
 	if err != nil {
 		log.Printf("[WARN] tenant engine token undecryptable (user=%s); falling back to shared instance", userID)
-		return r.shared, false
+		return r.nextSharedClient(), false
 	}
 	return NewPromptfooEngineClient(baseURL, string(token), r.timeoutSeconds), true
 }
@@ -157,24 +227,14 @@ func (c *PromptfooEngineClient) BaseURL() string {
 }
 
 // ResolveForRun routes the lifecycle (GetRun/Cancel/Stream/poll) of ONE run.
-// The run must be driven on the instance it was submitted to — its persisted
-// EngineBaseURL is the record of that fact (sticky in the repository, exactly
-// like job_id after U5). A run recorded on a dedicated instance whose
-// registration later disappeared is refused rather than repointed: polling a
-// live run against the wrong engine 404s and looks like "still queued" forever
-// (the ghost-run shape this project already refuses twice: U5's job link,
-// record 40's terminal window).
-//
-// Returns the shared client when the run predates the registry / is registered
-// nowhere, and (nil, false) only when the run's recorded instance can no
-// longer be resolved at all — callers treat that as "engine unavailable for
-// this run", never as "fall through to shared".
 func (r *EngineInstanceRegistry) ResolveForRun(ctx context.Context, userID uuid.UUID, runEngineBaseURL string) (*PromptfooEngineClient, bool) {
 	recorded := strings.TrimRight(strings.TrimSpace(runEngineBaseURL), "/")
 	if recorded == "" {
-		// Run lives on the shared instance (every run before P26a, and every
-		// unregistered tenant after it).
+		// Run lives on the default shared instance.
 		return r.shared, true
+	}
+	if poolClient := r.sharedPoolClientByURL(recorded); poolClient != nil {
+		return poolClient, true
 	}
 	client, dedicated := r.Resolve(ctx, userID)
 	if dedicated && client.BaseURL() == recorded {

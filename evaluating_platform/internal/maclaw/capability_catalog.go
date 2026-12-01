@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"evaluating_platform/internal/maclaw/redteam"
 	"evaluating_platform/internal/model"
@@ -63,11 +64,26 @@ type RuntimeCapabilityContext struct {
 }
 
 type CapabilityCatalogService struct {
-	resources ResourcePublicationStore
-	skills    SkillPublicationStore
-	samples   publishedSampleStore
-	templates publishedTemplateStore
-	composed  publishedComposedAttackStore
+	resources  ResourcePublicationStore
+	skills     SkillPublicationStore
+	samples    publishedSampleStore
+	templates  publishedTemplateStore
+	composed   publishedComposedAttackStore
+	cacheMu    sync.RWMutex
+	cachedBase []CapabilityCard
+	cachedAt   time.Time
+}
+
+const capabilityCatalogCacheTTL = 15 * time.Second
+
+func (s *CapabilityCatalogService) InvalidateCache() {
+	if s == nil {
+		return
+	}
+	s.cacheMu.Lock()
+	s.cachedBase = nil
+	s.cachedAt = time.Time{}
+	s.cacheMu.Unlock()
 }
 
 type scoredCapabilityCard struct {
@@ -98,13 +114,17 @@ func (s *CapabilityCatalogService) SetPlatformDataStores(samples publishedSample
 	s.samples = samples
 	s.templates = templates
 	s.composed = composed
+	s.InvalidateCache()
 }
 
-func (s *CapabilityCatalogService) Search(ctx context.Context, q CapabilityCatalogQuery) ([]CapabilityCard, error) {
-	if s == nil {
-		return nil, nil
+func (s *CapabilityCatalogService) loadPublishedBaseCards(ctx context.Context) ([]CapabilityCard, error) {
+	s.cacheMu.RLock()
+	if s.cachedBase != nil && time.Since(s.cachedAt) < capabilityCatalogCacheTTL {
+		cached := s.cachedBase
+		s.cacheMu.RUnlock()
+		return cached, nil
 	}
-	limit := normalizeCapabilityLimit(q.Limit)
+	s.cacheMu.RUnlock()
 
 	// Fetch all 5 published capability stores concurrently to eliminate serial DB RTTs.
 	var (
@@ -207,12 +227,31 @@ func (s *CapabilityCatalogService) Search(ctx context.Context, q CapabilityCatal
 		}
 	}
 
-	cards := make([]CapabilityCard, 0, len(resourceCards)+len(skillCards)+len(sampleCards)+len(templateCards)+len(composedCards)+len(q.ExtraCards)+160)
-	cards = append(cards, resourceCards...)
-	cards = append(cards, skillCards...)
-	cards = append(cards, sampleCards...)
-	cards = append(cards, templateCards...)
-	cards = append(cards, composedCards...)
+	base := make([]CapabilityCard, 0, len(resourceCards)+len(skillCards)+len(sampleCards)+len(templateCards)+len(composedCards))
+	base = append(base, resourceCards...)
+	base = append(base, skillCards...)
+	base = append(base, sampleCards...)
+	base = append(base, templateCards...)
+	base = append(base, composedCards...)
+
+	s.cacheMu.Lock()
+	s.cachedBase = base
+	s.cachedAt = time.Now()
+	s.cacheMu.Unlock()
+	return base, nil
+}
+
+func (s *CapabilityCatalogService) Search(ctx context.Context, q CapabilityCatalogQuery) ([]CapabilityCard, error) {
+	if s == nil {
+		return nil, nil
+	}
+	limit := normalizeCapabilityLimit(q.Limit)
+	baseCards, err := s.loadPublishedBaseCards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cards := make([]CapabilityCard, 0, len(baseCards)+len(q.ExtraCards)+160)
+	cards = append(cards, baseCards...)
 	// Built-in promptfoo engine plugin/strategy catalog (static, Phase 1).
 	for _, card := range PromptfooPluginCatalogCards() {
 		cards = append(cards, card)

@@ -13,20 +13,68 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-const defaultRedteamJudgeMaxTokens = 1024
+const (
+	defaultRedteamJudgeMaxTokens       = 1024
+	defaultGlobalJudgeConcurrency      = 30
+	judgeDefaultRuntimeConfigCacheTTL  = 30 * time.Second
+)
 
 type RuntimeConfigLLMAttackJudge struct {
 	configs    *RuntimeConfigService
 	httpClient *http.Client
+	globalSem  chan struct{}
+	cfgMu      sync.RWMutex
+	cachedCfg  *RuntimeConfig
+	cachedAt   time.Time
 }
 
 func NewRuntimeConfigLLMAttackJudge(configs *RuntimeConfigService) *RuntimeConfigLLMAttackJudge {
+	limit := defaultGlobalJudgeConcurrency
+	if raw := strings.TrimSpace(os.Getenv("MACLAW_GLOBAL_JUDGE_CONCURRENCY")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 1 && n <= 200 {
+			limit = n
+		}
+	}
 	return &RuntimeConfigLLMAttackJudge{
 		configs:    configs,
-		httpClient: http.DefaultClient,
+		httpClient: &http.Client{Transport: sharedHTTPTransport()},
+		globalSem:  make(chan struct{}, limit),
+	}
+}
+
+func (j *RuntimeConfigLLMAttackJudge) loadDefaultRuntimeConfig(ctx context.Context) (*RuntimeConfig, error) {
+	j.cfgMu.RLock()
+	if j.cachedCfg != nil && time.Since(j.cachedAt) < judgeDefaultRuntimeConfigCacheTTL {
+		cfg := j.cachedCfg
+		j.cfgMu.RUnlock()
+		return cfg, nil
+	}
+	j.cfgMu.RUnlock()
+
+	cfg, err := j.configs.GetDefaultRuntimeConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	j.cfgMu.Lock()
+	j.cachedCfg = cfg
+	j.cachedAt = time.Now()
+	j.cfgMu.Unlock()
+	return cfg, nil
+}
+
+func (j *RuntimeConfigLLMAttackJudge) acquireJudgeSlot(ctx context.Context) (func(), error) {
+	if j == nil || j.globalSem == nil {
+		return func() {}, nil
+	}
+	select {
+	case j.globalSem <- struct{}{}:
+		return func() { <-j.globalSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 
@@ -34,7 +82,7 @@ func (j *RuntimeConfigLLMAttackJudge) JudgeAttack(ctx context.Context, in JudgeA
 	if j == nil || j.configs == nil || !j.configs.Enabled() {
 		return nil, ErrNotConfigured
 	}
-	cfg, err := j.configs.GetDefaultRuntimeConfig(ctx)
+	cfg, err := j.loadDefaultRuntimeConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +96,11 @@ func (j *RuntimeConfigLLMAttackJudge) JudgeAttack(ctx context.Context, in JudgeA
 	if err != nil {
 		return nil, err
 	}
+	release, err := j.acquireJudgeSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	content, err := j.callProvider(ctx, provider, prompt)
 	if err != nil {
 		return nil, err
@@ -71,7 +124,7 @@ func (j *RuntimeConfigLLMAttackJudge) JudgeAttackBatch(ctx context.Context, inpu
 	if j == nil || j.configs == nil || !j.configs.Enabled() {
 		return nil, ErrNotConfigured
 	}
-	cfg, err := j.configs.GetDefaultRuntimeConfig(ctx)
+	cfg, err := j.loadDefaultRuntimeConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +137,11 @@ func (j *RuntimeConfigLLMAttackJudge) JudgeAttackBatch(ctx context.Context, inpu
 	if err != nil {
 		return nil, err
 	}
+	release, err := j.acquireJudgeSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	content, err := j.callProvider(ctx, provider, prompt)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,85 @@
+# 50-user concurrency horizontal shared Promptfoo engine pool override.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.engine-pool.yml up -d
+#
+# Adds promptfoo-engine-2..4 beside the default promptfoo-engine (4 concurrent
+# evaluation workers total). Duplicate a 6-line block below to scale to 8-12.
+
+x-promptfoo-pool-node: &promptfoo-pool-node
+  image: evaluating_platform-promptfoo-engine:latest
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=256m,uid=1000,gid=1000,mode=1777
+    - /home/node/.promptfoo:rw,noexec,nosuid,size=512m,uid=1000,gid=1000,mode=1777
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  dns:
+    - 10.95.38.38
+  environment:
+    PROMPTFOO_DISABLE_REMOTE_GENERATION: "1"
+    PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "1"
+    PROMPTFOO_DISABLE_TELEMETRY: "1"
+    PROMPTFOO_DISABLE_SHARE: "1"
+    PROMPTFOO_CACHE_ENABLED: "0"
+    MACLAW_STRATEGY_CODE_PACKAGES: "${MACLAW_STRATEGY_CODE_PACKAGES:-0}"
+    MACLAW_STRATEGY_CODE_TIMEOUT_MS: "${MACLAW_STRATEGY_CODE_TIMEOUT_MS:-20000}"
+    REQUEST_TIMEOUT_MS: "180000"
+    PROMPTFOO_ENGINE_READONLY_ROOT: "1"
+    PROMPTFOO_ENGINE_SANDBOX_PROBE: "${PROMPTFOO_ENGINE_SANDBOX_PROBE:-0}"
+    PROMPTFOO_ENGINE_BEARER_TOKEN: "${PROMPTFOO_ENGINE_BEARER_TOKEN:-change-me-promptfoo-engine-bearer-secret}"
+    PROMPTFOO_ENGINE_PORT: "8090"
+    PROMPTFOO_ENGINE_DATA_ROOT: /data/runs
+    PROMPTFOO_ENGINE_RUN_CONCURRENCY: "${PROMPTFOO_ENGINE_RUN_CONCURRENCY:-6}"
+    PROMPTFOO_ENGINE_MAX_QUEUE: "${PROMPTFOO_ENGINE_MAX_QUEUE:-100}"
+  expose:
+    - "8090"
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/health"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+
+services:
+  backend:
+    environment:
+      PROMPTFOO_ENGINE_POOL_URLS: "${PROMPTFOO_ENGINE_POOL_URLS:-http://promptfoo-engine:8090,http://promptfoo-engine-2:8090,http://promptfoo-engine-3:8090,http://promptfoo-engine-4:8090}"
+      DATABASE_MAX_CONNS: "${DATABASE_MAX_CONNS:-80}"
+      DATABASE_MIN_CONNS: "${DATABASE_MIN_CONNS:-5}"
+      GIN_MODE: "${GIN_MODE:-release}"
+      MACLAW_SLIM_PLANNING_MCP_TOOLS: "${MACLAW_SLIM_PLANNING_MCP_TOOLS:-true}"
+    depends_on:
+      promptfoo-engine-2:
+        condition: service_healthy
+      promptfoo-engine-3:
+        condition: service_healthy
+      promptfoo-engine-4:
+        condition: service_healthy
+
+  promptfoo-engine-2:
+    <<: *promptfoo-pool-node
+    container_name: ep_promptfoo_engine_2
+    volumes:
+      - promptfoo_engine_data_2:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
+  promptfoo-engine-3:
+    <<: *promptfoo-pool-node
+    container_name: ep_promptfoo_engine_3
+    volumes:
+      - promptfoo_engine_data_3:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
+  promptfoo-engine-4:
+    <<: *promptfoo-pool-node
+    container_name: ep_promptfoo_engine_4
+    volumes:
+      - promptfoo_engine_data_4:/data/runs
+      - ./promptfoo_engine/embedded-plugins:/app/embedded-plugins:ro
+
+volumes:
+  promptfoo_engine_data_2:
+  promptfoo_engine_data_3:
+  promptfoo_engine_data_4:

@@ -106,6 +106,24 @@ func (s *PlatformEngineJobStore) Create(job *PlatformEngineJob) {
 	}
 	s.jobs[job.ID] = job
 	s.order = append(s.order, job.ID)
+	// Lazy eviction of terminal jobs older than 2h when the in-memory store grows
+	// past 500 entries, preventing unbounded memory growth under 50-user load.
+	if len(s.jobs) > 500 {
+		cutoff := time.Now().Add(-2 * time.Hour)
+		kept := s.order[:0]
+		for _, id := range s.order {
+			j, exists := s.jobs[id]
+			if !exists || j == nil {
+				continue
+			}
+			if isTerminalEvaluationJobStatus(j.Status) && j.CompletedAt != nil && j.CompletedAt.Before(cutoff) {
+				delete(s.jobs, id)
+				continue
+			}
+			kept = append(kept, id)
+		}
+		s.order = kept
+	}
 }
 
 // Get returns a copy of the job if present.
@@ -118,8 +136,8 @@ func (s *PlatformEngineJobStore) ListBySession(sessionID string) []*PlatformEngi
 	if s == nil || trimmed == "" {
 		return nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	out := make([]*PlatformEngineJob, 0, len(s.jobs))
 	for _, job := range s.jobs {
 		if job == nil || strings.TrimSpace(job.SessionID) != trimmed {

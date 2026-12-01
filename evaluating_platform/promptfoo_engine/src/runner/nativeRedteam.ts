@@ -1575,6 +1575,10 @@ export async function executeNativeRedteamRun(
   const diagnosticLogCallback: NonNullable<
     NonNullable<Parameters<typeof promptfoo.redteam.run>[0]>['logCallback']
   > = diagnostics.callback;
+  const rawRunConc = Number(process.env.PROMPTFOO_ENGINE_RUN_CONCURRENCY ?? '6');
+  const maxConcurrency = Number.isFinite(rawRunConc)
+    ? Math.max(1, Math.min(16, Math.floor(rawRunConc)))
+    : 6;
   try {
     evalResult = await promptfoo.redteam.run({
       config: configPath,
@@ -1587,6 +1591,7 @@ export async function executeNativeRedteamRun(
       cache: false,
       verbose: false,
       progressBar: false,
+      maxConcurrency,
       abortSignal: record.controller.signal,
       logCallback: diagnosticLogCallback,
       progressCallback: (completed: number, total: number) => {

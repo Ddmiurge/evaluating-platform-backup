@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +18,19 @@ func NewPostgresPool(ctx context.Context, dsn string, maxConns, minConns int) (*
 		return nil, fmt.Errorf("parse postgres dsn: %w", err)
 	}
 
+	if raw := strings.TrimSpace(os.Getenv("DATABASE_MAX_CONNS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 10 && n <= 200 {
+			maxConns = n
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("DATABASE_MIN_CONNS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 2 && n <= 50 {
+			minConns = n
+		}
+	}
+	if minConns > maxConns {
+		minConns = maxConns
+	}
 	cfg.MaxConns = int32(maxConns)
 	cfg.MinConns = int32(minConns)
 

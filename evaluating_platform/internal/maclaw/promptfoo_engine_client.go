@@ -542,7 +542,8 @@ func NewPromptfooEngineClient(baseURL, bearer string, timeoutSeconds int) *Promp
 		baseURL: strings.TrimRight(baseURL, "/"),
 		bearer:  bearer,
 		httpClient: &http.Client{
-			Timeout: time.Duration(timeoutSeconds) * time.Second,
+			Timeout:   time.Duration(timeoutSeconds) * time.Second,
+			Transport: sharedHTTPTransport(),
 		},
 	}
 }

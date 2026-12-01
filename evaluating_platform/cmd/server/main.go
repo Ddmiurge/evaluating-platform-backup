@@ -186,6 +186,18 @@ func main() {
 	// for a tenant that has none — the code gate + the registration must both
 	// say yes before expert code executes anywhere.
 	engineInstances := maclawpkg.NewEngineInstanceRegistry(cfg.Maclaw.TenantEnginesEnabled, engineClient, maclawAccountMappingRepo, keyStore, cfg.Maclaw.EngineTimeoutSeconds)
+	if rawPool := strings.TrimSpace(os.Getenv("PROMPTFOO_ENGINE_POOL_URLS")); rawPool != "" {
+		var poolClients []*maclawpkg.PromptfooEngineClient
+		for _, part := range strings.Split(rawPool, ",") {
+			if u := strings.TrimSpace(part); u != "" {
+				poolClients = append(poolClients, maclawpkg.NewPromptfooEngineClient(u, cfg.Maclaw.EngineBearerToken, cfg.Maclaw.EngineTimeoutSeconds))
+			}
+		}
+		if len(poolClients) > 0 {
+			engineInstances.SetSharedPool(poolClients)
+			log.Printf("[INFO] promptfoo shared engine pool ENABLED: %d instances", len(poolClients))
+		}
+	}
 	if engineInstances.Enabled() {
 		log.Println("[INFO] maclaw tenant engine registry ENABLED: code strategies require a dedicated tenant engine instance")
 	}
