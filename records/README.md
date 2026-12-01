@@ -43,6 +43,9 @@
 | `58.md` | P28/E-4c+E-4d 上机 | 判据 2/3/4/5 全过（坏数据零改动、忙拒、backend 哈希、同步了再显示）+ E-4c 回归（重启不丢目录）；**判据①零停机失败**——stage `RemoveAll` 换掉 bind mount 的目录 inode，运行中引擎见空目录；另发现坏 testdata 因 `go:embed` init panic 连构建工具一起杀。§12 记录两处本地修复（inode 保留 + boot 错误改为记录/服务拒绝/工具可修） |
 | `59.md` | P28/E-4d inode 修复与双回执加固复验 | **全部成立**：`--skip-build` 真批次零停机（目录 inode 与三容器 StartedAt 逐字节不变）、坏 catalog 不再杀构建工具（WARNING+重写）、E-4c 回归、共享引擎/p8test/backend 三回执同批次、新 id 真跑且报告为公开 id。遗留：UI 点击、p8test 单独业务 run |
 | `60.md` | P28/E-6 首公民包上机 | **`semantic-cache-collision` 全程跑通**：上传关卡 148ms、热加载零停机进 testing、向导/MCP 卡带 `plugin_source=embedded`、两对 4 条探针顺序真跑、报告 4 条 finding 公开 id；绿路径（无泄露→攻击失败）成立，**红路径未验**（靶机无语义缓存）→ 已由本地 e2e `semanticCacheLeak.e2e` 补证。遗留 UI 点击、final-approve |
+| `61.md` | P28/E-6 红路径 e2e 复验 | **60 号遗留「红路径未验证」已由本地 e2e 补证**：合成漏靶机触发 `attack_success=1`，预热条保持安全；引擎 38 文件 / 469 条全绿，Go/前端无回归 |
+| `62.md` | `7277fed` 构建与回归排查 | **不可构建/不可上线诊断**：定位 4 处 Go 缺失符号、1 处测试编译失败、2 处会话卡片回归与进度卡错误文本边界问题（已在 `f9ccdf5` 闭环） |
+| `64.md` | `f9ccdf5` 上线功能验收 | **三条主链路全部跑通**（引擎向导 12.2s / 聊天确认 9s / Skill 生成），PDF、`rich_view`（真实 `token_usage`/`latency_ms`）与进度卡生命周期均正常；**新发现 3 处缺陷**：P1 嵌套 `plan_summary` 计划卡不可确认（409）、P2 Skill 路径未消费选中模板、P2 判官分值落库与 `AGENTS.md` 口径冲突 |
 | `audit-2026-10-20-pull-latest-code-test-report.md` | — | 代码拉取 + 静态测试（非上机验收） |
 
 编号与 `audit-2026-10-09/` 里的文档编号是**两套**（那边是计划与决策），所以曾经都堆在仓库根目录。
