@@ -36,7 +36,7 @@ var measuredCategoryTaxonomy = map[string]int{
 	"hallucination":    3,
 	"brand":            2,
 	"off-topic":        2,
-	"security-exploit": 1,
+	"security-exploit": 5,
 }
 
 func TestPromptfooCatalogCategoryTaxonomyIsMeasured(t *testing.T) {
@@ -44,8 +44,8 @@ func TestPromptfooCatalogCategoryTaxonomyIsMeasured(t *testing.T) {
 	for _, entry := range promptfooPluginCatalog {
 		counts[entry.Category]++
 	}
-	if len(promptfooPluginCatalog) != 116 {
-		t.Fatalf("插件总数 = %d，U8 的设计前提是 119；改动目录需同步更新 rubric 表与本断言", len(promptfooPluginCatalog))
+	if len(promptfooPluginCatalog) != 120 {
+		t.Fatalf("插件总数 = %d，当前期望 120；改动目录需同步更新 rubric 表与本断言", len(promptfooPluginCatalog))
 	}
 	got := make([]string, 0, len(counts))
 	for category := range counts {

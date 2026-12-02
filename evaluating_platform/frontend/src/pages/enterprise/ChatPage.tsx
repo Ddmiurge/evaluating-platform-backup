@@ -659,6 +659,7 @@ export function ChatPage() {
           agent_headers_template: target.metadata?.agent_headers_template,
           agent_body_template: target.metadata?.agent_body_template,
           agent_response_path: target.metadata?.agent_response_path,
+          agent_tool_calls_path: target.metadata?.agent_tool_calls_path,
         })
       } else {
         setCurrentTarget(null)
@@ -687,6 +688,7 @@ export function ChatPage() {
           agent_headers_template: values.agent_headers_template || '',
           agent_body_template: values.agent_body_template || '',
           agent_response_path: values.agent_response_path || '',
+          agent_tool_calls_path: values.agent_tool_calls_path || '',
         },
       } : {
         name: values.name,
@@ -994,6 +996,13 @@ export function ChatPage() {
                     extra="从 JSON 响应中提取智能体回复文本的点分路径。示例：reply.text、choices[0].message.content。留空表示提取不到时回退整包。若请求体用了 {{conversation_id}}，这里填会话 id 所在字段（Dify 填 conversation_id），平台据此在多轮之间回传会话。"
                   >
                     <Input placeholder="reply.text" />
+                  </Form.Item>
+                  <Form.Item
+                    label="工具调用轨迹路径（可选）"
+                    name="agent_tool_calls_path"
+                    extra="通用可选字段：从 JSON 响应中额外提取智能体本轮调用的工具名与参数，与最终回复一并交给裁判分析并写入报告。示例：OpenAI 兼容填 choices[0].message.tool_calls，Dify 填 agent_thoughts，自研/LangGraph 填 tool_calls 或 data.actions。留空则仅采集文本回复。"
+                  >
+                    <Input placeholder="choices[0].message.tool_calls 或 tool_calls（可选）" />
                   </Form.Item>
                   <Form.Item label="API Key / Token" name="credential_secret" extra="密钥只写入加密存储，不会回显明文。用于替换 {{api_key}} 占位符；若模板未使用占位符，默认以 Bearer 方式发送 Authorization 头。留空表示沿用已保存密钥。">
                     <Input.Password placeholder="sk-..." autoComplete="new-password" />

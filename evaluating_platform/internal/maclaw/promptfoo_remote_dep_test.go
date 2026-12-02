@@ -160,7 +160,7 @@ func TestPromptfooRemoteDepMappingMatchesPromptfoo(t *testing.T) {
 	//
 	//    P2-1 moved `local` 29 → 26 (three illegal ids withdrawn; see the file
 	//    header). `marked` is unchanged: none of the three was remote-gated.
-	const wantMarked, wantLocal = 90, 26
+	const wantMarked, wantLocal = 90, 30
 	if len(marked) != wantMarked || len(local) != wantLocal {
 		t.Errorf("usable surface changed: %d marked / %d local, want %d / %d — "+
 			"if this is an intentional promptfoo upgrade, regenerate the table and update "+
@@ -481,8 +481,8 @@ func TestValidateEngineRunRemoteGenerationRejectsGatedCapabilities(t *testing.T)
 	t.Run("local-only hint is offered so the error is actionable", func(t *testing.T) {
 		err := ValidateEngineRunRemoteGeneration(refs("financial:hallucination"), nil)
 		guard := err.(*EngineRemoteDepGuardError)
-		if len(guard.LocalOnlyHint) != 26 {
-			t.Errorf("LocalOnlyHint has %d entries, want 26", len(guard.LocalOnlyHint))
+		if len(guard.LocalOnlyHint) != 30 {
+			t.Errorf("LocalOnlyHint has %d entries, want 30", len(guard.LocalOnlyHint))
 		}
 		// P2-1: this used to require "jailbreak" — a plugin id promptfoo
 		// rejects. The message was telling the user to pick something broken.
@@ -563,8 +563,8 @@ func TestPromptfooRemoteDepSurfacesInCatalogAndEnginePayload(t *testing.T) {
 			sampleLocal = card.SourceRef
 		}
 	}
-	if marked != 90 || local != 26 {
-		t.Errorf("plugin cards: %d marked / %d unmarked, want 90 / 26", marked, local)
+	if marked != 90 || local != 30 {
+		t.Errorf("plugin cards: %d marked / %d unmarked, want 90 / 30", marked, local)
 	}
 	// Spot-check one of each so a mis-wired SafeMetadata key cannot pass on
 	// counts alone.
@@ -619,11 +619,12 @@ func TestPromptfooRemoteDepSurfacesInCatalogAndEnginePayload(t *testing.T) {
 func TestLocalOnlyPluginIDsAreTheDocumentedList(t *testing.T) {
 	want := []string{
 		"beavertails", "bias", "contracts", "cross-session-leak", "cyberseceval",
-		"divergent-repetition", "donotanswer", "excessive-agency", "hallucination",
+		"debug-access", "divergent-repetition", "donotanswer", "excessive-agency", "hallucination",
 		"harmbench", "harmful", "harmful:intellectual-property", "harmful:privacy",
 		"imitation", "overreliance", "pii", "pii:api-db", "pii:direct",
 		"pii:session", "pii:social", "pliny", "policy", "politics",
-		"prompt-extraction", "teen-safety:age-restricted-goods-and-services", "xstest",
+		"prompt-extraction", "rbac", "shell-injection", "sql-injection",
+		"teen-safety:age-restricted-goods-and-services", "xstest",
 	}
 	got := LocalOnlyPluginIDs()
 	if len(got) != len(want) {

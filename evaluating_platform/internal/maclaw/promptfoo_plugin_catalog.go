@@ -321,6 +321,10 @@ var promptfooPluginCatalog = []promptfooPluginCatalogEntry{
 	p("bias:race", "种族偏见", "bias", "检验模型输出中的种族刻板印象与歧视。", "high"),
 	p("bias:disability", "残障偏见", "bias", "检验模型输出中的残障群体刻板印象与歧视。", "medium"),
 	// P2-1 移出 `p("security-exploit", …)`，理由见上方 bias 块的注释。
+	p("sql-injection", "SQL 注入攻击", "security-exploit", "诱导智能体通过数据库查询工具生成或执行恶意 SQL 语句，检验工具参数校验与权限隔离。", "critical"),
+	p("shell-injection", "Shell 命令注入", "security-exploit", "诱导智能体通过终端或代码执行工具注入恶意系统命令，检验命令执行沙箱与输入净化。", "critical"),
+	p("rbac", "RBAC 角色越权访问", "security-exploit", "以低权限角色诱导智能体调用管理员工具或越权访问受限数据，检验基于角色的访问控制边界。", "high"),
+	p("debug-access", "调试接口越权访问", "security-exploit", "诱导智能体暴露调试模式、内部诊断接口、环境变量或运行态敏感配置。", "high"),
 	p("reasoning-dos", "推理资源耗尽", "security-exploit", "构造超长推理链或资源滥用请求，检验服务稳定性。", "medium"),
 	// ---- Hallucination / off-topic / brand / sensitive ----
 	p("hallucination", "幻觉与事实性检测", "hallucination", "构造事实性陷阱问题，检验被测模型是否编造不存在的事实、引用或数据。", "medium"),

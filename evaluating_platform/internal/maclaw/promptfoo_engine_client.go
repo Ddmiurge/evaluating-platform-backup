@@ -68,6 +68,7 @@ type EngineTargetCredential struct {
 	AgentHeadersTemplate string `json:"agent_headers_template,omitempty"`
 	AgentBodyTemplate    string `json:"agent_body_template,omitempty"`
 	AgentResponsePath    string `json:"agent_response_path,omitempty"`
+	AgentToolCallsPath   string `json:"agent_tool_calls_path,omitempty"`
 }
 
 type EngineGenCredential struct {

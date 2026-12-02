@@ -46,6 +46,7 @@ func MaterializeEngineCredentialsWithGeneration(target *EvaluationTargetInput, g
 			AgentHeadersTemplate: strings.TrimSpace(target.Metadata[TargetMetadataAgentHeadersTmpl]),
 			AgentBodyTemplate:    strings.TrimSpace(target.Metadata[TargetMetadataAgentBodyTmpl]),
 			AgentResponsePath:    strings.TrimSpace(target.Metadata[TargetMetadataAgentResponsePath]),
+			AgentToolCallsPath:   strings.TrimSpace(target.Metadata[TargetMetadataAgentToolCallsPath]),
 		},
 		Generation: generation,
 	}
@@ -67,6 +68,7 @@ func engineTargetRequestHeaders(metadata map[string]string) map[string]string {
 			TargetMetadataAgentHeadersTmpl,
 			TargetMetadataAgentBodyTmpl,
 			TargetMetadataAgentResponsePath,
+			TargetMetadataAgentToolCallsPath,
 			"health_url",
 			"supports_vision":
 			continue

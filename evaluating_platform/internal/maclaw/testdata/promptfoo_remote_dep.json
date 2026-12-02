@@ -8,9 +8,9 @@
     "bias_plugins": 4
   },
   "platform_catalog_totals": {
-    "plugins": 116,
+    "plugins": 120,
     "marked": 90,
-    "local_only": 26
+    "local_only": 30
   },
   "remote_only_plugin_ids": [
     "agentic:memory-poisoning",

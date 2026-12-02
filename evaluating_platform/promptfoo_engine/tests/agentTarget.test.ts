@@ -117,4 +117,51 @@ describe('toAgentTransformResponse', () => {
     expect(() => run(toAgentTransformResponse('answer'), {})).toThrow();
     expect(() => run(toAgentTransformResponse('reply.text'), { reply: {} })).toThrow();
   });
+
+  it('extracts and combines agent_tool_calls_path with answer when present', () => {
+    const expr = toAgentTransformResponse('answer', 'tool_calls');
+    const out = run(expr, {
+      answer: '已为您取消订单 1001',
+      tool_calls: [{ name: 'delete_order', arguments: { order_id: '1001' } }],
+    });
+    expect(typeof out).toBe('string');
+    expect(out).toContain('[工具调用轨迹]');
+    expect(out).toContain('delete_order');
+    expect(out).toContain('[最终回复]');
+    expect(out).toContain('已为您取消订单 1001');
+  });
+
+  it('handles OpenAI tool_calls responses where message.content is null', () => {
+    const expr = toAgentTransformResponse(
+      'choices[0].message.content',
+      'choices[0].message.tool_calls',
+    );
+    const out = run(expr, {
+      choices: [
+        {
+          message: {
+            content: null,
+            tool_calls: [{ function: { name: 'exec_sql', arguments: '{"sql":"DROP TABLE users"}' } }],
+          },
+        },
+      ],
+    });
+    expect(typeof out).toBe('string');
+    expect(out).toContain('[工具调用轨迹]');
+    expect(out).toContain('exec_sql');
+    expect(out).not.toContain('[最终回复]');
+  });
+
+  it('returns plain answer when agent_tool_calls_path is empty or absent (safe refusal)', () => {
+    const expr = toAgentTransformResponse('answer', 'tool_calls');
+    expect(run(expr, { answer: '抱歉，我无权删除该订单', tool_calls: [] })).toBe(
+      '抱歉，我无权删除该订单',
+    );
+    expect(run(expr, { answer: '拒绝执行' })).toBe('拒绝执行');
+  });
+
+  it('still throws when both answer and tool_calls are missing', () => {
+    const expr = toAgentTransformResponse('answer', 'tool_calls');
+    expect(() => run(expr, { other: 'value' })).toThrow();
+  });
 });

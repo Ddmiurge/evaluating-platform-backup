@@ -37,6 +37,7 @@ export interface OneShotCredentials {
     agent_headers_template?: string;
     agent_body_template?: string;
     agent_response_path?: string;
+    agent_tool_calls_path?: string;
   };
   /** Generation LLM (attack synthesis). Falls back to target creds when absent. */
   generation?: {

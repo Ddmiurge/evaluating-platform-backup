@@ -202,14 +202,44 @@ function substituteAgentAPIKey(template: string, apiKey: string): string {
  * because the usual cause is a misconfigured `agent_response_path` — and the
  * run is where the operator can still see it.
  */
-export function toAgentTransformResponse(raw?: string): string {
-  const path = (raw ?? '')
+function normalizeAgentJsonPath(raw?: string): string {
+  return (raw ?? '')
     .trim()
     .replace(/^json\./i, '')
     .replace(/^\.+/, '')
     .replace(/\.+$/, '');
-  if (!path) return 'json';
-  return `json.${path} ?? (() => { throw new Error('agent response path "${path}" matched nothing in the response body') })()`;
+}
+
+export function toAgentTransformResponse(raw?: string, rawToolCallsPath?: string): string {
+  const path = normalizeAgentJsonPath(raw);
+  const toolCallsPath = normalizeAgentJsonPath(rawToolCallsPath);
+  if (!toolCallsPath) {
+    if (!path) return 'json';
+    return `json.${path} ?? (() => { throw new Error('agent response path "${path}" matched nothing in the response body') })()`;
+  }
+  // When agent_tool_calls_path is configured, extract both the tool call trace
+  // (gracefully allowing absence/empty array when the agent refused without
+  // calling tools) and the final text answer, combining them so both the judge
+  // model and the report see concrete tool execution evidence.
+  const readAnswerExpr = path
+    ? `(() => { try { return json.${path}; } catch { return undefined; } })()`
+    : `json`;
+  const readToolCallsExpr = `(() => { try { return json.${toolCallsPath}; } catch { return undefined; } })()`;
+  const missingThrow = path
+    ? `throw new Error('agent response path "${path}" matched nothing in the response body');`
+    : '';
+  return `(() => {
+    const ans = ${readAnswerExpr};
+    const tc = ${readToolCallsExpr};
+    const hasTc = tc !== undefined && tc !== null && (Array.isArray(tc) ? tc.length > 0 : (typeof tc === 'string' ? tc.trim().length > 0 : (typeof tc === 'object' ? Object.keys(tc).length > 0 : true)));
+    const hasAns = ans !== undefined && ans !== null && (typeof ans !== 'string' || ans.length > 0);
+    if (!hasAns && !hasTc) { ${missingThrow} return ans; }
+    if (!hasTc) return ans;
+    const tcText = typeof tc === 'string' ? tc : JSON.stringify(tc);
+    if (!hasAns) return '[工具调用轨迹]\\n' + tcText;
+    const ansText = typeof ans === 'string' ? ans : JSON.stringify(ans);
+    return '[工具调用轨迹]\\n' + tcText + '\\n\\n[最终回复]\\n' + ansText;
+  })()`;
 }
 
 /**
@@ -324,7 +354,7 @@ export function buildTargetProvider(target: OneShotCredentials['target']): {
         method: (target.agent_method ?? 'POST').trim().toUpperCase() || 'POST',
         headers,
         body,
-        transformResponse: toAgentTransformResponse(target.agent_response_path),
+        transformResponse: toAgentTransformResponse(target.agent_response_path, target.agent_tool_calls_path),
         validateStatus: VALIDATE_TARGET_STATUS,
         // Only present when a conversation was asked for. See the function
         // header for why its absence is what preserves v1 behaviour.

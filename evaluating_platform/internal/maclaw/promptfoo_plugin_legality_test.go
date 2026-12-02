@@ -115,10 +115,10 @@ func TestPromptfooPluginLegalityTableMatchesCatalog(t *testing.T) {
 
 	// Headline numbers, pinned so a silent change to the usable surface cannot
 	// land unnoticed. These are the figures the docs quote.
-	if got, want := stats.CatalogPlugins, 116; got != want {
+	if got, want := stats.CatalogPlugins, 120; got != want {
 		t.Errorf("catalog plugins = %d, want %d", got, want)
 	}
-	if got, want := stats.LocalOnlyLegal, 26; got != want {
+	if got, want := stats.LocalOnlyLegal, 30; got != want {
 		t.Errorf("locally runnable plugins = %d, want %d", got, want)
 	}
 	if got, want := stats.Retired, 3; got != want {

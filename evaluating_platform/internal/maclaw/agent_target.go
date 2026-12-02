@@ -73,11 +73,12 @@ const AgentConversationPlaceholder = "{{conversation_id}}"
 // Metadata keys for agent target configuration (stored in target metadata;
 // none contain the sanitizer's blocked substrings so they round-trip safely).
 const (
-	TargetMetadataAgentEndpoint     = "agent_endpoint"
-	TargetMetadataAgentMethod       = "agent_method"
-	TargetMetadataAgentHeadersTmpl  = "agent_headers_template"
-	TargetMetadataAgentBodyTmpl     = "agent_body_template"
-	TargetMetadataAgentResponsePath = "agent_response_path"
+	TargetMetadataAgentEndpoint      = "agent_endpoint"
+	TargetMetadataAgentMethod        = "agent_method"
+	TargetMetadataAgentHeadersTmpl   = "agent_headers_template"
+	TargetMetadataAgentBodyTmpl      = "agent_body_template"
+	TargetMetadataAgentResponsePath  = "agent_response_path"
+	TargetMetadataAgentToolCallsPath = "agent_tool_calls_path"
 )
 
 // TargetIsAgent reports whether the target is a custom-HTTP agent target.

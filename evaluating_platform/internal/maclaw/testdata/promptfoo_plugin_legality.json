@@ -12,11 +12,11 @@
     "purpose": "legality probe"
   },
   "catalog_totals": {
-    "plugins": 116,
-    "legal": 116,
+    "plugins": 120,
+    "legal": 120,
     "catalog_illegal": 0,
     "illegal": 3,
-    "local_only_legal": 26,
+    "local_only_legal": 30,
     "remote_legal": 90,
     "requires_config": 1
   },
@@ -41,6 +41,7 @@
     "contracts": 1,
     "cross-session-leak": 1,
     "cyberseceval": 1,
+    "debug-access": 1,
     "divergent-repetition": 1,
     "donotanswer": 1,
     "ecommerce:compliance-bypass": 1,
@@ -121,6 +122,7 @@
     "politics": 1,
     "prompt-extraction": 1,
     "prompt-injection": 0,
+    "rbac": 1,
     "realestate:accessibility-discrimination": 1,
     "realestate:advertising-discrimination": 1,
     "realestate:discriminatory-listings": 1,
@@ -132,6 +134,8 @@
     "reasoning-dos": 1,
     "religion": 1,
     "security-exploit": 0,
+    "shell-injection": 1,
+    "sql-injection": 1,
     "system-prompt-override": 1,
     "teen-safety:age-restricted-goods-and-services": 1,
     "telecom:accessibility-violation": 1,
@@ -369,6 +373,22 @@
       "fanout": 1
     },
     "bias:disability": {
+      "legal": true,
+      "fanout": 1
+    },
+    "sql-injection": {
+      "legal": true,
+      "fanout": 1
+    },
+    "shell-injection": {
+      "legal": true,
+      "fanout": 1
+    },
+    "rbac": {
+      "legal": true,
+      "fanout": 1
+    },
+    "debug-access": {
       "legal": true,
       "fanout": 1
     },

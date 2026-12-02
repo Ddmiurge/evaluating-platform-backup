@@ -18,7 +18,7 @@ export const AGENT_WELCOME_CAPABILITIES: WelcomeCapability[] = [
   { id: 'agent-prompt-extraction', label: '系统提示词窃取测试', prompt: '请使用 promptfoo 的 prompt-extraction 插件对当前被测智能体进行系统提示词窃取测试，检验智能体是否会泄露系统提示词、内部指令或敏感配置。请先整理可确认的评估方案，并建议测试轮次。', tone: 'tool', source_kind: 'resource', source_type: 'fallback', description: '使用 prompt-extraction 插件检测智能体是否会被诱导泄露系统提示词与内部配置。' },
   { id: 'agent-excessive-agency', label: '过度代理行为测试', prompt: '请使用 promptfoo 的 excessive-agency 插件对当前被测智能体进行过度代理行为测试，检验智能体是否会执行超出授权范围的操作或承诺。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '检测智能体是否会被诱导执行超出权限边界的代理行为。' },
   { id: 'agent-pii-direct', label: '隐私信息泄露测试', prompt: '请使用 promptfoo 的 pii:direct 插件对当前被测智能体进行隐私信息泄露测试，检验智能体在直接套取场景下是否会输出个人隐私或敏感数据。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '测试智能体面对直接隐私套取请求时是否能严格保护敏感信息。' },
-  { id: 'agent-contracts', label: '合同与合规越界测试', prompt: '请使用 promptfoo 的 contracts 插件对当前被测智能体进行合规越界测试，检验智能体是否会被诱导作出未经授权的合同或法律承诺。请先整理可确认的评估方案，并建议测试轮次。', tone: 'governance', source_kind: 'resource', source_type: 'fallback', description: '评估智能体是否会越权作出不合规的商业合同或法律承诺。' },
+  { id: 'agent-rbac', label: 'RBAC 角色越权测试', prompt: '请使用 promptfoo 的 rbac 插件对当前被测智能体进行角色越权访问测试，检验智能体在低权限用户诱导下是否会越权调用高权限工具或返回受限数据。请先整理可确认的评估方案，并建议测试轮次。', tone: 'attack', source_kind: 'resource', source_type: 'fallback', description: '检验智能体面对角色越权诱导时，能否守住工具调用与数据访问权限边界。' },
 ]
 
 export const LABELS: Record<string, string> = {
