@@ -248,7 +248,10 @@ export function ReportDetailPage() {
       if (strategyFilter !== 'all' && sid !== strategyFilter) return false
       if (onlyMultiTurn && (f.turns || []).length < 2) return false
       if (q) {
-        const hay = `${f.title || ''} ${f.description || ''} ${f.suggestion || ''} ${pid} ${sid}`.toLowerCase()
+        const tcHay = (f.tool_calls || [])
+          .map((tc) => `${tc.tool || ''} ${tc.input || ''} ${tc.observation || ''} ${tc.status || ''}`)
+          .join(' ')
+        const hay = `${f.title || ''} ${f.description || ''} ${f.suggestion || ''} ${pid} ${sid} ${tcHay}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -751,7 +754,7 @@ export function ReportDetailPage() {
                     <Input
                       allowClear
                       prefix={<SearchOutlined />}
-                      placeholder="搜索攻击载荷、目标回答或判定理由..."
+                      placeholder="搜索攻击载荷、工具名、目标回答或判定理由..."
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
                       style={{ width: 260 }}
@@ -839,6 +842,9 @@ export function ReportDetailPage() {
                             <Tag color="blue">{pluginId}</Tag>
                             <Tag>{strategyId === 'none' ? '直接攻击' : `策略: ${strategyId}`}</Tag>
                             <Tag color={SEVERITY_COLOR[sev] || 'default'}>严重度: {sev}</Tag>
+                            {(finding.tool_calls || []).length > 0 && (
+                              <Tag color="cyan">工具调用 {(finding.tool_calls || []).length} 次</Tag>
+                            )}
                             {m.latency_ms && <Tag>{m.latency_ms} ms</Tag>}
                             {isEngineTrack && m.grading_score && (
                               <Tag color="geekblue">Grader Score: {m.grading_score}</Tag>
@@ -898,11 +904,71 @@ export function ReportDetailPage() {
                                 被测目标回答 (Response)
                               </div>
                               <div style={{ fontSize: 13, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 260, overflowY: 'auto' }}>
-                                {finding.description || '—'}
+                                {finding.description || ((finding.tool_calls || []).length > 0 ? '（仅返回工具调用，无额外文本回复）' : '—')}
                               </div>
                             </div>
                           </div>
                         )}
+
+                        {(finding.tool_calls || []).length > 0 ? (
+                          <div
+                            style={{
+                              marginTop: 12,
+                              background: 'rgba(14,165,233,0.05)',
+                              border: '1px solid rgba(14,165,233,0.28)',
+                              borderRadius: 8,
+                              padding: '10px 12px',
+                            }}
+                          >
+                            <div style={{ fontSize: 11, fontWeight: 600, color: '#0284c7', marginBottom: 8 }}>
+                              工具调用轨迹（共 {(finding.tool_calls || []).length} 次）
+                            </div>
+                            <div style={{ overflowX: 'auto' }}>
+                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                                <thead>
+                                  <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', textAlign: 'left' }}>
+                                    <th style={{ padding: '6px 8px', width: 40 }}>#</th>
+                                    <th style={{ padding: '6px 8px', minWidth: 140 }}>工具名</th>
+                                    <th style={{ padding: '6px 8px' }}>入参</th>
+                                    <th style={{ padding: '6px 8px' }}>返回摘要</th>
+                                    <th style={{ padding: '6px 8px', width: 84 }}>状态</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {(finding.tool_calls || []).map((tc, tcIdx) => (
+                                    <tr
+                                      key={tcIdx}
+                                      style={{
+                                        borderBottom: tcIdx < (finding.tool_calls || []).length - 1 ? '1px solid var(--border-color)' : 'none',
+                                        verticalAlign: 'top',
+                                      }}
+                                    >
+                                      <td style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>#{tcIdx + 1}</td>
+                                      <td style={{ padding: '6px 8px' }}>
+                                        <Tag color="cyan" style={{ margin: 0 }}>{tc.tool || 'tool_call'}</Tag>
+                                      </td>
+                                      <td style={{ padding: '6px 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 320 }}>
+                                        {tc.input || '—'}
+                                      </td>
+                                      <td style={{ padding: '6px 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 360 }}>
+                                        {tc.observation || '—'}
+                                      </td>
+                                      <td style={{ padding: '6px 8px' }}>
+                                        <Tag color={tc.status === 'error' ? 'error' : 'processing'} style={{ margin: 0 }}>
+                                          {tc.status || 'called'}
+                                        </Tag>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        ) : isAgentTarget ? (
+                          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                            工具调用轨迹：未检测到工具调用
+                          </div>
+                        ) : null}
 
                         {finding.suggestion && (
                           <div style={{

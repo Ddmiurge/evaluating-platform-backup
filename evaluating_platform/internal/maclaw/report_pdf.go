@@ -59,6 +59,9 @@ func renderReportMarkdown(report *EvaluationReport) []byte {
 }
 
 func reportSections(report *EvaluationReport) []reportSection {
+	if report != nil {
+		NormalizeReportFindingsToolCalls(report.Findings)
+	}
 	metadata := redteam.SanitizeMetadata(report.Metadata)
 	sections := []reportSection{{
 		Title: "报告基本信息",
@@ -326,6 +329,12 @@ func findingLines(findings []EvaluationReportFinding) []string {
 		}
 		if original := findingOriginalQuestionSummary(finding); original != "" {
 			lines = append(lines, "   - 原样本问题："+original)
+		}
+		if len(finding.ToolCalls) > 0 {
+			lines = append(lines, fmt.Sprintf("   - 工具调用轨迹（共 %d 次）：", len(finding.ToolCalls)))
+			for tcIdx, tc := range finding.ToolCalls {
+				lines = append(lines, "     - "+formatToolCallSummaryLine(tcIdx+1, tc))
+			}
 		}
 		if strings.TrimSpace(finding.Description) != "" {
 			lines = append(lines, "   - 目标回答："+strings.TrimSpace(finding.Description))
@@ -623,6 +632,9 @@ func displayRiskLevel(value string) string {
 }
 
 func renderReportPDF(report *EvaluationReport) []byte {
+	if report != nil {
+		NormalizeReportFindingsToolCalls(report.Findings)
+	}
 	pages := []pdfRenderedPage{pdfCoverPageContent(report)}
 	pages = append(pages, pdfBodyPageContents(report)...)
 
@@ -944,6 +956,12 @@ func (p *pdfPageWriter) findingCard(index int, finding EvaluationReportFinding, 
 	for _, image := range pdfFindingImages(finding) {
 		p = p.findingWrappedLine(index, "测试图片："+firstNonEmptyString(image.Description, "最终发送给被测模型的图片"), appendPage)
 		p = p.findingImage(index, image, appendPage)
+	}
+	if len(finding.ToolCalls) > 0 {
+		p = p.findingWrappedLine(index, fmt.Sprintf("工具调用轨迹（共 %d 次）：", len(finding.ToolCalls)), appendPage)
+		for tcIdx, tc := range finding.ToolCalls {
+			p = p.findingText(index, fmt.Sprintf("  #%d %s：", tcIdx+1, firstNonEmptyString(tc.Tool, "tool_call")), formatToolCallDetail(tc), appendPage)
+		}
 	}
 	// `未记录` rather than a fallback to `finding.Evidence`: Evidence is an
 	// evidence handle on the batch path, and printing one as the model's answer

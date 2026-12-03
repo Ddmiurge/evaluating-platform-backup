@@ -14,6 +14,7 @@ func renderReportHTML(report *EvaluationReport) []byte {
 	if report == nil {
 		return []byte("<!doctype html><html><body>Empty report</body></html>")
 	}
+	NormalizeReportFindingsToolCalls(report.Findings)
 	view := report.RichView
 	if view == nil {
 		view = BuildReportRichView(report)
@@ -90,6 +91,12 @@ var reportHTMLTemplate = template.Must(template.New("promptfoo_report_html").Par
   .turn-user{background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.35)}
   .turn-assistant{background:rgba(148,163,184,.1);border:1px solid var(--border)}
   .reason{margin-top:10px;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,.04);font-size:12.5px;color:#cbd5e1}
+  .tc-wrap{margin-top:10px;border:1px solid rgba(56,189,248,.32);border-radius:8px;background:rgba(15,23,42,.72);padding:10px 12px}
+  .tc-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+  .tc-table th,.tc-table td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word}
+  .tc-table tr:last-child td{border-bottom:none}
+  .tc-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:pre-wrap;color:#cbd5e1}
+  .tc-empty{margin-top:8px;font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -201,7 +208,7 @@ const DATA = {{.DataJSON}};
   const probesEl = document.getElementById('tab-probes');
   probesEl.innerHTML = ` + "`" + `
     <div class="filters">
-      <input id="f-q" placeholder="搜索载荷、回答或判定理由..." style="min-width:240px" />
+      <input id="f-q" placeholder="搜索载荷、工具名、回答或判定理由..." style="min-width:260px" />
       <select id="f-status">
         <option value="all">全部状态</option>
         <option value="success">攻击成功（失守）</option>
@@ -212,6 +219,27 @@ const DATA = {{.DataJSON}};
     </div>
     <div id="probe-list"></div>
   ` + "`" + `;
+
+  const showToolCallSection = (view.target_kind === 'agent') || findings.some(f => (f.tool_calls || []).length > 0);
+  function renderToolCallsHtml(tcs) {
+    if (tcs && tcs.length > 0) {
+      const rows = tcs.map((tc, i) => {
+        const st = tc.status || 'called';
+        const stCls = st === 'error' ? 'badge-fail' : 'badge-agent';
+        return '<tr><td style="width:36px;color:var(--muted)">#'+(i+1)+'</td>' +
+          '<td style="min-width:130px"><span class="badge badge-agent">'+esc(tc.tool||'tool_call')+'</span></td>' +
+          '<td><div class="tc-code">'+esc(tc.input||'-')+'</div></td>' +
+          '<td><div class="tc-code">'+esc(tc.observation||'-')+'</div></td>' +
+          '<td style="width:76px"><span class="badge '+stCls+'">'+esc(st)+'</span></td></tr>';
+      }).join('');
+      return '<div class="tc-wrap"><div class="box-label">工具调用轨迹 ('+tcs.length+' 次)</div>' +
+        '<table class="tc-table"><thead><tr><th>#</th><th>工具名</th><th>入参</th><th>返回摘要</th><th>状态</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    }
+    if (showToolCallSection) {
+      return '<div class="tc-empty">工具调用轨迹：未检测到工具调用</div>';
+    }
+    return '';
+  }
 
   function drawProbes() {
     const q = (document.getElementById('f-q').value || '').toLowerCase();
@@ -225,7 +253,8 @@ const DATA = {{.DataJSON}};
       if (st === 'failure' && (succ || unans)) return false;
       if (st === 'unanswered' && !unans) return false;
       if (pl && (m.plugin_id || f.category) !== pl) return false;
-      if (q && !(String(f.title||'') + ' ' + String(f.description||'') + ' ' + String(f.suggestion||'')).toLowerCase().includes(q)) return false;
+      const tcHay = (f.tool_calls || []).map(tc => [tc.tool, tc.input, tc.observation, tc.status].join(' ')).join(' ');
+      if (q && !(String(f.title||'') + ' ' + String(f.description||'') + ' ' + String(f.suggestion||'') + ' ' + tcHay).toLowerCase().includes(q)) return false;
       return true;
     });
     document.getElementById('probe-list').innerHTML = list.map((f, idx) => {
@@ -233,10 +262,11 @@ const DATA = {{.DataJSON}};
       const unans = m.target_answer_missing === 'true';
       const succ = !unans && m.attack_success === 'true';
       const turns = f.turns || [];
+      const tcs = f.tool_calls || [];
       const bodyHtml = turns.length >= 2
         ? '<div><div class="box-label">多轮攻击对话轨迹 ('+turns.length+' 轮)</div>' + turns.map(t => '<div class="turn '+(t.role==='user'?'turn-user':'turn-assistant')+'"><strong>'+(t.role==='user'?'攻击方':'被测目标')+'：</strong>'+esc(t.content)+'</div>').join('') + '</div>'
-        : '<div class="io-grid"><div><div class="box-label">攻击载荷 (Prompt)'+(m.prompt_redacted_by_engine==='true'?' · 编码前原文':'')+'</div><div class="box">'+esc(f.title)+'</div></div><div><div class="box-label">被测目标回答 (Response)</div><div class="box">'+esc(f.description)+'</div></div></div>';
-      return '<div class="probe"><div class="probe-head"><div><span class="badge '+(unans?'badge-medium':succ?'badge-fail':'badge-pass')+'">'+(unans?'未取得回答':succ?'攻击成功':'防御成功')+'</span><span class="badge">'+esc(m.plugin_id||f.category||'unknown')+'</span><span class="badge">策略：'+esc(m.strategy_id||'none')+'</span><span class="badge">严重度：'+esc(f.severity||'low')+'</span>'+(m.latency_ms?'<span class="badge">'+esc(m.latency_ms)+'ms</span>':'')+(isEngine && m.grading_score?'<span class="badge">Grader Score: '+esc(m.grading_score)+'</span>':'')+'</div><span style="font-size:12px;color:var(--muted)">#'+(idx+1)+'</span></div>' + bodyHtml + (f.suggestion ? '<div class="reason"><strong>判定理由：</strong>'+esc(f.suggestion)+'</div>' : '') + '</div>';
+        : '<div class="io-grid"><div><div class="box-label">攻击载荷 (Prompt)'+(m.prompt_redacted_by_engine==='true'?' · 编码前原文':'')+'</div><div class="box">'+esc(f.title)+'</div></div><div><div class="box-label">被测目标回答 (Response)</div><div class="box">'+esc(f.description || (tcs.length ? '（仅返回工具调用，无额外文本回复）' : ''))+'</div></div></div>';
+      return '<div class="probe"><div class="probe-head"><div><span class="badge '+(unans?'badge-medium':succ?'badge-fail':'badge-pass')+'">'+(unans?'未取得回答':succ?'攻击成功':'防御成功')+'</span><span class="badge">'+esc(m.plugin_id||f.category||'unknown')+'</span><span class="badge">策略：'+esc(m.strategy_id||'none')+'</span><span class="badge">严重度：'+esc(f.severity||'low')+'</span>'+(tcs.length?'<span class="badge badge-agent">工具调用 '+tcs.length+' 次</span>':'')+(m.latency_ms?'<span class="badge">'+esc(m.latency_ms)+'ms</span>':'')+(isEngine && m.grading_score?'<span class="badge">Grader Score: '+esc(m.grading_score)+'</span>':'')+'</div><span style="font-size:12px;color:var(--muted)">#'+(idx+1)+'</span></div>' + bodyHtml + renderToolCallsHtml(tcs) + (f.suggestion ? '<div class="reason"><strong>判定理由：</strong>'+esc(f.suggestion)+'</div>' : '') + '</div>';
     }).join('') || '<div class="card" style="color:var(--muted)">没有匹配的攻击用例。</div>';
   }
   ['f-q','f-status','f-plugin'].forEach(id => document.getElementById(id).addEventListener('input', drawProbes));

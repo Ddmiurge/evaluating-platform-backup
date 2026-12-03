@@ -73,6 +73,15 @@ func sanitizeRedteamReportFindings(in []EvaluationReportFinding) []EvaluationRep
 			}
 			item.Turns = turns
 		}
+		if len(item.ToolCalls) == 0 && strings.Contains(item.Description, toolCallTraceHeader) {
+			if parsed, cleanDesc := ExtractToolCallsFromResponse(item.Description); len(parsed) > 0 {
+				item.ToolCalls = parsed
+				item.Description = cleanDesc
+			}
+		}
+		if len(item.ToolCalls) > 0 {
+			item.ToolCalls = sanitizeRedteamReportToolCalls(item.ToolCalls)
+		}
 		out = append(out, item)
 	}
 	return out

@@ -321,12 +321,24 @@ type EvaluationReportFinding struct {
 	// exchange, because for one exchange the flat Title/Description pair already
 	// says everything.
 	Turns []EvaluationReportFindingTurn `json:"turns,omitempty"`
+	// ToolCalls holds structured agent tool invocations recorded during the
+	// probe (tool name, input arguments, observation/result, status).
+	ToolCalls []EvaluationReportToolCall `json:"tool_calls,omitempty"`
 }
 
 // EvaluationReportFindingTurn is one user/assistant exchange of a multi-turn attack.
 type EvaluationReportFindingTurn struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+}
+
+// EvaluationReportToolCall is one structured tool invocation executed by an
+// agent target during a probe.
+type EvaluationReportToolCall struct {
+	Tool        string `json:"tool"`
+	Input       string `json:"input,omitempty"`
+	Observation string `json:"observation,omitempty"`
+	Status      string `json:"status,omitempty"`
 }
 
 type EvaluationReport struct {

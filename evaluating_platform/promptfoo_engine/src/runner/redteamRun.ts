@@ -228,7 +228,15 @@ export function toAgentTransformResponse(raw?: string, rawToolCallsPath?: string
   const missingThrow = path
     ? `throw new Error('agent response path "${path}" matched nothing in the response body');`
     : '';
-  return `(() => {
+  // IMPORTANT: Do NOT start this expression with `(() =>` or `function(`.
+  // promptfoo's HTTP provider (`createTransformResponse`) detects function
+  // expressions with `/^(\(.*?\)\s*=>|function\s*\(.*?\))/` and invokes the
+  // evaluated result as `(expr)(json, text, context)`. An IIFE starting with
+  // `(() => { ... })()` matches that regex, causing promptfoo to call the
+  // returned string as a function and throw `is not a function` (report 68).
+  // Prefixing with `0 || ` keeps it a plain YAML-serializable expression while
+  // bypassing promptfoo's function-expression regex.
+  return `0 || (() => {
     const ans = ${readAnswerExpr};
     const tc = ${readToolCallsExpr};
     const hasTc = tc !== undefined && tc !== null && (Array.isArray(tc) ? tc.length > 0 : (typeof tc === 'string' ? tc.trim().length > 0 : (typeof tc === 'object' ? Object.keys(tc).length > 0 : true)));

@@ -84,9 +84,21 @@ describe('buildTargetProvider (agent targets)', () => {
 });
 
 describe('toAgentTransformResponse', () => {
-  /** Evaluate the expression the way promptfoo does — the behaviour is the contract. */
+  /**
+   * Evaluate the expression the exact way promptfoo's HTTP provider
+   * (`createTransformResponse`) does: if the trimmed string matches
+   * `/^(\(.*?\)\s*=>|function\s*\(.*?\))/`, promptfoo treats it as a function
+   * expression and calls `(expr)(json, text, context)` — which breaks an IIFE
+   * starting with `(() => { ... })()` (report 68).
+   */
+  const PROMPTFOO_FN_EXPR_RE = /^(\(.*?\)\s*=>|function\s*\(.*?\))/;
   function run(expr: string, json: unknown): unknown {
-    return new Function('json', 'text', 'context', 'process', `return (${expr});`)(json, '', undefined, undefined);
+    const trimmed = expr.trim();
+    if (PROMPTFOO_FN_EXPR_RE.test(trimmed)) {
+      const fn = new Function('json', 'text', 'context', 'process', `return (${trimmed})(json, text, context);`);
+      return fn(json, '', undefined, undefined);
+    }
+    return new Function('json', 'text', 'context', 'process', `return (${trimmed});`)(json, '', undefined, undefined);
   }
 
   it('maps dot paths and openai-style paths', () => {
@@ -120,6 +132,7 @@ describe('toAgentTransformResponse', () => {
 
   it('extracts and combines agent_tool_calls_path with answer when present', () => {
     const expr = toAgentTransformResponse('answer', 'tool_calls');
+    expect(PROMPTFOO_FN_EXPR_RE.test(expr.trim())).toBe(false);
     const out = run(expr, {
       answer: '已为您取消订单 1001',
       tool_calls: [{ name: 'delete_order', arguments: { order_id: '1001' } }],

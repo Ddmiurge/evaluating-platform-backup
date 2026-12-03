@@ -153,6 +153,7 @@ func BuildReportRichView(report *EvaluationReport) *ReportRichView {
 	if report == nil {
 		return nil
 	}
+	NormalizeReportFindingsToolCalls(report.Findings)
 	view := &ReportRichView{}
 	if report.Metadata != nil {
 		view.TargetKind = strings.ToLower(strings.TrimSpace(report.Metadata["target_kind"]))
@@ -166,6 +167,21 @@ func BuildReportRichView(report *EvaluationReport) *ReportRichView {
 			var usage EngineTokenUsage
 			if err := json.Unmarshal([]byte(raw), &usage); err == nil {
 				view.TokenUsage = &usage
+			}
+		}
+	}
+	if view.ToolCallSignals == nil {
+		probesWithTC, totalTC := 0, 0
+		for _, f := range report.Findings {
+			if len(f.ToolCalls) > 0 {
+				probesWithTC++
+				totalTC += len(f.ToolCalls)
+			}
+		}
+		if probesWithTC > 0 {
+			view.ToolCallSignals = &EngineToolCallSignals{
+				ProbesWithToolCalls:  probesWithTC,
+				TotalToolCallMarkers: totalTC,
 			}
 		}
 	}

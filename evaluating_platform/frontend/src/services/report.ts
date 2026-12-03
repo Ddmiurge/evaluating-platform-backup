@@ -5,6 +5,13 @@ export interface MaclawReportFindingTurn {
   content: string
 }
 
+export interface MaclawReportToolCall {
+  tool: string
+  input?: string
+  observation?: string
+  status?: string
+}
+
 /** 报告 finding（后端 sanitizeRedteamArtifactText 已脱敏：密钥/路径/超长截断）。 */
 export interface MaclawReportFinding {
   id?: string
@@ -15,6 +22,7 @@ export interface MaclawReportFinding {
   suggestion?: string
   metadata?: Record<string, string>
   turns?: MaclawReportFindingTurn[]
+  tool_calls?: MaclawReportToolCall[]
 }
 
 export interface ReportSeverityCounts {
