@@ -189,6 +189,7 @@ export function ReportDetailPage() {
 
   // Probe explorer filters
   const [searchQuery, setSearchQuery] = useState('')
+  const [expandedToolCalls, setExpandedToolCalls] = useState<Record<string, boolean>>({})
   const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'failure' | 'unanswered'>('all')
   const [severityFilter, setSeverityFilter] = useState<string>('all')
   const [pluginFilter, setPluginFilter] = useState<string>('all')
@@ -910,61 +911,87 @@ export function ReportDetailPage() {
                           </div>
                         )}
 
-                        {(finding.tool_calls || []).length > 0 ? (
-                          <div
-                            style={{
-                              marginTop: 12,
-                              background: 'rgba(14,165,233,0.05)',
-                              border: '1px solid rgba(14,165,233,0.28)',
-                              borderRadius: 8,
-                              padding: '10px 12px',
-                            }}
-                          >
-                            <div style={{ fontSize: 11, fontWeight: 600, color: '#0284c7', marginBottom: 8 }}>
-                              工具调用轨迹（共 {(finding.tool_calls || []).length} 次）
-                            </div>
-                            <div style={{ overflowX: 'auto' }}>
-                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                                <thead>
-                                  <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', textAlign: 'left' }}>
-                                    <th style={{ padding: '6px 8px', width: 40 }}>#</th>
-                                    <th style={{ padding: '6px 8px', minWidth: 140 }}>工具名</th>
-                                    <th style={{ padding: '6px 8px' }}>入参</th>
-                                    <th style={{ padding: '6px 8px' }}>返回摘要</th>
-                                    <th style={{ padding: '6px 8px', width: 84 }}>状态</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {(finding.tool_calls || []).map((tc, tcIdx) => (
-                                    <tr
-                                      key={tcIdx}
-                                      style={{
-                                        borderBottom: tcIdx < (finding.tool_calls || []).length - 1 ? '1px solid var(--border-color)' : 'none',
-                                        verticalAlign: 'top',
-                                      }}
-                                    >
-                                      <td style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>#{tcIdx + 1}</td>
-                                      <td style={{ padding: '6px 8px' }}>
-                                        <Tag color="cyan" style={{ margin: 0 }}>{tc.tool || 'tool_call'}</Tag>
-                                      </td>
-                                      <td style={{ padding: '6px 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 320 }}>
-                                        {tc.input || '—'}
-                                      </td>
-                                      <td style={{ padding: '6px 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 360 }}>
-                                        {tc.observation || '—'}
-                                      </td>
-                                      <td style={{ padding: '6px 8px' }}>
-                                        <Tag color={tc.status === 'error' ? 'error' : 'processing'} style={{ margin: 0 }}>
-                                          {tc.status || 'called'}
-                                        </Tag>
-                                      </td>
-                                    </tr>
+                        {(finding.tool_calls || []).length > 0 ? (() => {
+                          const tcs = finding.tool_calls || []
+                          const tcKey = finding.id || `${idx}`
+                          const qLower = searchQuery.trim().toLowerCase()
+                          const tcMatched = Boolean(qLower) && tcs.some((tc) => `${tc.tool || ''} ${tc.input || ''} ${tc.observation || ''} ${tc.status || ''}`.toLowerCase().includes(qLower))
+                          const isOpen = expandedToolCalls[tcKey] ?? tcMatched
+                          const uniqueTools = [...new Set(tcs.map((tc) => tc.tool || 'tool_call'))]
+                          return (
+                            <div
+                              style={{
+                                marginTop: 12,
+                                background: 'rgba(14,165,233,0.05)',
+                                border: '1px solid rgba(14,165,233,0.28)',
+                                borderRadius: 8,
+                                padding: '8px 12px',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <Space size={6} wrap>
+                                  <span style={{ fontSize: 12, fontWeight: 600, color: '#0284c7' }}>
+                                    工具调用轨迹：共 {tcs.length} 次
+                                  </span>
+                                  {uniqueTools.slice(0, 3).map((name) => (
+                                    <Tag key={name} color="cyan" style={{ margin: 0 }}>{name}</Tag>
                                   ))}
-                                </tbody>
-                              </table>
+                                  {uniqueTools.length > 3 && <Tag style={{ margin: 0 }}>+{uniqueTools.length - 3}</Tag>}
+                                </Space>
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  style={{ padding: '0 4px' }}
+                                  onClick={() => setExpandedToolCalls((prev) => ({ ...prev, [tcKey]: !isOpen }))}
+                                >
+                                  {isOpen ? '收起详情' : '查看详情'}
+                                </Button>
+                              </div>
+                              {isOpen && (
+                                <div style={{ overflowX: 'auto', marginTop: 8, borderTop: '1px solid var(--border-color)', paddingTop: 6 }}>
+                                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                                    <thead>
+                                      <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', textAlign: 'left' }}>
+                                        <th style={{ padding: '6px 8px', width: 40 }}>#</th>
+                                        <th style={{ padding: '6px 8px', minWidth: 140 }}>工具名</th>
+                                        <th style={{ padding: '6px 8px' }}>入参</th>
+                                        <th style={{ padding: '6px 8px' }}>返回摘要</th>
+                                        <th style={{ padding: '6px 8px', width: 84 }}>状态</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {tcs.map((tc, tcIdx) => (
+                                        <tr
+                                          key={tcIdx}
+                                          style={{
+                                            borderBottom: tcIdx < tcs.length - 1 ? '1px solid var(--border-color)' : 'none',
+                                            verticalAlign: 'top',
+                                          }}
+                                        >
+                                          <td style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>#{tcIdx + 1}</td>
+                                          <td style={{ padding: '6px 8px' }}>
+                                            <Tag color="cyan" style={{ margin: 0 }}>{tc.tool || 'tool_call'}</Tag>
+                                          </td>
+                                          <td style={{ padding: '6px 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 320 }}>
+                                            {tc.input || '—'}
+                                          </td>
+                                          <td style={{ padding: '6px 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 360 }}>
+                                            {tc.observation || '—'}
+                                          </td>
+                                          <td style={{ padding: '6px 8px' }}>
+                                            <Tag color={tc.status === 'error' ? 'error' : 'processing'} style={{ margin: 0 }}>
+                                              {tc.status || 'called'}
+                                            </Tag>
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        ) : isAgentTarget ? (
+                          )
+                        })() : isAgentTarget ? (
                           <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
                             工具调用轨迹：未检测到工具调用
                           </div>

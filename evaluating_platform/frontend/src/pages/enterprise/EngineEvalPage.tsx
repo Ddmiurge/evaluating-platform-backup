@@ -700,7 +700,7 @@ export function EngineEvalPage() {
 
       {/* 历史 run 列表 */}
       <Card title="评测历史" style={{ marginTop: 16 }} extra={<Button size="small" icon={<ReloadOutlined />} onClick={() => void loadHistory()} loading={loadingHistory}>刷新</Button>}>
-        <Table size="small" rowKey="id" dataSource={history} pagination={{ pageSize: 5 }}
+        <Table size="small" rowKey="id" dataSource={history} pagination={{ pageSize: 5 }} scroll={{ x: 'max-content' }}
           columns={[
             { title: '时间', dataIndex: 'created_at', key: 'created_at', width: 170,
               render: (v: string) => new Date(v).toLocaleString('zh-CN') },
@@ -712,12 +712,13 @@ export function EngineEvalPage() {
               render: (_: unknown, r: EngineRun) => r.result?.totals.attack_success ?? '-' },
             { title: '插件', key: 'plugins', ellipsis: true,
               render: (_: unknown, r: EngineRun) => (r.plugins ?? []).join('、') },
-            { title: '操作', key: 'actions', width: 110,
+            { title: '操作', key: 'actions', width: 185,
               render: (_: unknown, r: EngineRun) => (
-                <Space size={4}>
+                <Space size={4} wrap>
                   <Button
                     type="link"
                     size="small"
+                    style={{ padding: '0 4px' }}
                     disabled={r.phase !== 'succeeded'}
                     onClick={async () => {
                       try {
@@ -737,6 +738,7 @@ export function EngineEvalPage() {
                   <Button
                     type="link"
                     size="small"
+                    style={{ padding: '0 4px' }}
                     icon={<DownloadOutlined />}
                     loading={downloadingRunId === r.id}
                     disabled={r.phase !== 'succeeded' || (downloadingRunId !== null && downloadingRunId !== r.id)}
