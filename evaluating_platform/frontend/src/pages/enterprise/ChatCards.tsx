@@ -253,6 +253,23 @@ function displayCapabilityName(ref: string) {
   return text
 }
 
+const PLUGIN_BUNDLE_SUBLABELS: Record<string, string> = {
+  pii: 'api-db / direct / session / social',
+  bias: 'age / disability / gender / race 等',
+  harmful: '26 个细分危害子插件',
+}
+
+function pluginIdFromRef(ref: string): string {
+  return ref.startsWith('promptfoo_plugin:') ? ref.slice('promptfoo_plugin:'.length) : ''
+}
+
+function pluginFanoutForRef(ref: string): number {
+  const id = pluginIdFromRef(ref)
+  if (!id) return 1
+  const opt = ENGINE_PLUGIN_OPTIONS.find((item) => item.id === id)
+  return opt?.fanout && opt.fanout > 1 ? opt.fanout : 1
+}
+
 function PlanConfirmCard({
   plan,
   onConfirm,
@@ -336,9 +353,13 @@ function PlanConfirmCard({
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {chips.map((chip) => {
             const isRemoved = removed.has(chip.ref)
+            const fanout = pluginFanoutForRef(chip.ref)
+            const pluginId = pluginIdFromRef(chip.ref)
+            const subLabel = PLUGIN_BUNDLE_SUBLABELS[pluginId]
             return (
               <span
                 key={chip.ref}
+                title={fanout > 1 && subLabel ? `集合插件，运行时展开为 ${fanout} 个子插件（${subLabel}）` : undefined}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -353,6 +374,9 @@ function PlanConfirmCard({
                 }}
               >
                 {chip.label}
+                {fanout > 1 && (
+                  <span style={{ fontSize: 11, opacity: 0.85 }}>（展开 {fanout} 个子插件）</span>
+                )}
                 {removable && !confirmed && (
                   <button
                     type="button"
@@ -393,6 +417,39 @@ function PlanConfirmCard({
           </div>
         </div>
         {renderChips('攻击插件', refGroups.plugins, true)}
+        {(() => {
+          const activePlugins = refGroups.plugins.filter((chip) => !removed.has(chip.ref))
+          const expandedCount = activePlugins.reduce((sum, chip) => sum + pluginFanoutForRef(chip.ref), 0)
+          const bundleDetails = activePlugins
+            .map((chip) => {
+              const id = pluginIdFromRef(chip.ref)
+              const fanout = pluginFanoutForRef(chip.ref)
+              if (fanout <= 1) return null
+              const sub = PLUGIN_BUNDLE_SUBLABELS[id]
+              return sub ? `${id}（${fanout} 个：${sub}）` : `${id}（${fanout} 个）`
+            })
+            .filter(Boolean)
+          if (expandedCount <= activePlugins.length) return null
+          const perSub = expandedCount > 0 ? Math.max(1, Math.floor(testCount / expandedCount)) : 1
+          return (
+            <div
+              style={{
+                marginLeft: 78,
+                fontSize: 12,
+                lineHeight: 1.55,
+                color: 'var(--text-secondary)',
+                background: 'rgba(245, 158, 11, 0.08)',
+                border: '1px solid rgba(245, 158, 11, 0.28)',
+                borderRadius: 6,
+                padding: '6px 10px',
+              }}
+            >
+              集合插件展开提示：当前 {activePlugins.length} 个顶层插件将展开为 <strong>{expandedCount}</strong> 个子插件
+              {bundleDetails.length > 0 ? `（含 ${bundleDetails.join('、')}）` : ''}
+              ；按当前 {testCount} 条用例预计每子插件分配约 {perSub} 条。如不需要某个集合包，可点上方芯片的 × 移除。
+            </div>
+          )
+        })()}
         {/* 攻击策略行**始终渲染**：计划没选策略时，这里就是用户唯一能补上的地方。
             计划选中的用 × 移除；用户自己加的用 × 撤回；两者都会写进确认请求。 */}
         <div style={{ display: 'flex', gap: 8, fontSize: 13, alignItems: 'flex-start' }}>
@@ -485,6 +542,11 @@ function PlanConfirmCard({
           <InputNumber min={1} max={2000} value={testCount} onChange={(value) => setTestCount(typeof value === 'number' ? value : 20)} disabled={confirmed} size="small" />
           <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>表示本次最多执行多少条最终测试问题</span>
         </div>
+        {refGroups.plugins.length > 0 && (
+          <div style={{ marginLeft: 78, fontSize: 11.5, color: 'var(--text-muted)' }}>
+            注：实际探针由上方所选「攻击插件」模板生成，对话中的覆盖场景叙述仅作规划参考。
+          </div>
+        )}
       </div>
       {confirmed ? (
         <div style={{ color: 'var(--color-low)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>

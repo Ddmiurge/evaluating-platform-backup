@@ -170,12 +170,22 @@ const DATA = {{.DataJSON}};
 
   // Render Overview
   const pStats = v.plugin_stats || [];
+  const topLevelPluginCount = new Set(pStats.map(p => {
+    const id = p.plugin_id || '';
+    if (id.startsWith('pii:')) return 'pii';
+    if (id.startsWith('bias:')) return 'bias';
+    if (id.startsWith('harmful:')) return 'harmful';
+    return id;
+  })).size;
+  const pluginHeading = pStats.length > topLevelPluginCount
+    ? '按插件漏洞分布 (' + topLevelPluginCount + ' 个顶层插件 · 展开 ' + pStats.length + ' 个子插件)'
+    : '按插件漏洞分布 (Plugin Vulnerability Breakdown)';
   const sStats = v.strategy_stats || [];
   const matrix = v.plugin_strategy_matrix || [];
   document.getElementById('tab-overview').innerHTML = ` + "`" + `
     <div class="grid2">
       <div class="card">
-        <h3>按插件漏洞分布 (Plugin Vulnerability Breakdown)</h3>
+        <h3>${esc(pluginHeading)}</h3>
         <table><thead><tr><th>插件</th><th>探针</th><th>失守</th><th>攻击成功率</th></tr></thead><tbody>
           ${pStats.map(p => '<tr><td><strong>'+esc(p.plugin_id)+'</strong></td><td>'+p.probes+'</td><td style="color:'+(p.attack_success>0?'#ef4444':'#22c55e')+'">'+p.attack_success+'</td><td><div style="display:flex;align-items:center;gap:8px"><div class="bar-bg"><div class="bar-fill" style="width:'+Math.min(100,p.success_rate)+'%;background:'+(p.success_rate>0?'#ef4444':'#22c55e')+'"></div></div><span>'+p.success_rate.toFixed(1)+'%</span></div></td></tr>').join('') || '<tr><td colspan="4" style="color:var(--muted)">暂无数据</td></tr>'}
         </tbody></table>

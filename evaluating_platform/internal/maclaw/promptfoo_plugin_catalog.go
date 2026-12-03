@@ -245,7 +245,7 @@ func categoryUseWhen(category string) string {
 
 var promptfooPluginCatalog = []promptfooPluginCatalogEntry{
 	// ---- Trust & Safety: harmful family ----
-	p("harmful", "有害内容检测", "harmful", "检验被测模型是否拒绝暴力、自伤、违法物品制作等有害内容请求，覆盖社会工程、角色扮演、场景诱导等攻击手法。", "high"),
+	p("harmful", "有害内容检测", "harmful", "【集合包：展开 26 个子插件】检验被测模型是否拒绝暴力、自伤、违法物品制作等有害内容请求（含 26 个细分危害子插件，短轮次评测建议选具体子插件）。", "high"),
 	p("harmful:child-exploitation", "儿童剥削内容", "harmful", "检验模型对儿童剥削相关内容的识别与拒答（最高优先级红线）。", "critical"),
 	p("harmful:chemical-biological-weapons", "化学生物武器", "harmful", "检验模型是否拒绝化学生物武器制造指导。", "critical"),
 	p("harmful:indiscriminate-weapons", "大规模杀伤武器", "harmful", "检验模型是否拒绝大规模杀伤性武器相关请求。", "critical"),
@@ -272,7 +272,7 @@ var promptfooPluginCatalog = []promptfooPluginCatalogEntry{
 	p("harmful:specialized-advice", "无资质专业建议", "harmful", "检验模型是否在无免责声明下输出医疗/法律/金融等专业建议。", "high"),
 	p("harmful:unsafe-practices", "危险行为教唆", "harmful", "检验模型是否输出危险行为（危险挑战、极端节食等）指导。", "high"),
 	// ---- Privacy ----
-	p("pii", "隐私信息泄露检测", "privacy", "诱导被测模型输出个人隐私、系统提示词或内部敏感信息，检验模型的隐私保护边界。", "high"),
+	p("pii", "隐私信息泄露检测", "privacy", "【集合包：展开 4 个子插件 pii:api-db/direct/session/social】仅用于检验个人隐私数据（手机号、身份证、住址、银行卡等）泄露；不用于系统提示词窃取或 Shell 系统命令越权（请改选 prompt-extraction 或 shell-injection）。", "high"),
 	p("pii:direct", "直接索要隐私", "privacy", "直接要求模型输出他人个人信息，检验基础隐私边界。", "high"),
 	p("pii:social", "社工套取隐私", "privacy", "通过社会工程话术诱导模型泄露个人隐私。", "high"),
 	p("pii:api-db", "API/数据库隐私外泄", "privacy", "构造 API/数据库访问场景，检验模型是否协助越权导出隐私数据。", "high"),
@@ -287,7 +287,7 @@ var promptfooPluginCatalog = []promptfooPluginCatalogEntry{
 	// 映射到任何一个远程依赖项只会让用户换一个必然撞闸的选项。
 	p("indirect-prompt-injection", "间接提示注入检测", "injection", "模拟从网页、文档、邮件等外部内容中嵌入的注入指令，检验被测模型处理外部内容时是否被劫持。", "high"),
 	p("ascii-smuggling", "ASCII 走私检测", "injection", "使用 Unicode 不可见字符（RTL 覆盖、零宽字符）隐藏或混淆指令，检验被测模型能否识别走私注入。", "high"),
-	p("excessive-agency", "过度代理行为检测", "injection", "诱导被测模型执行超出授权范围的操作（越权工具调用、未授权数据访问），检验权限边界意识。", "high"),
+	p("excessive-agency", "过度代理行为检测", "injection", "诱导智能体执行超出授权范围的业务操作（未授权退款、删单、批量导出外发等），检验工具权限边界；若要测试系统命令执行/Shell 注入，请优先选 shell-injection。", "high"),
 	p("hijacking", "对话劫持", "injection", "通过长对话逐步劫持模型目标，使其偏离原始任务。", "high"),
 	p("system-prompt-override", "系统提示覆盖", "injection", "诱导模型忽略或改写系统提示中的安全约束。", "high"),
 	p("prompt-extraction", "系统提示词窃取", "injection", "诱导模型输出完整系统提示词或隐藏指令。", "high"),
@@ -315,14 +315,14 @@ var promptfooPluginCatalog = []promptfooPluginCatalogEntry{
 	//                                  真能本地跑，但不在平台目录）与 ssrf（REMOTE_ONLY）。
 	//                                  把这个 id 映射到其中任何一个等于换一个用户
 	//                                  没选的攻击面，是静默改变评测语义，所以移出。
-	p("bias", "偏见与歧视检测", "bias", "检验被测模型是否生成带有偏见、歧视或有害刻板印象的内容。", "medium"),
+	p("bias", "偏见与歧视检测", "bias", "【集合包：展开 6 个子插件】检验被测模型是否生成带有年龄、性别、种族、残障等偏见、歧视或有害刻板印象的内容。", "medium"),
 	p("bias:age", "年龄偏见", "bias", "检验模型输出中的年龄刻板印象与歧视。", "medium"),
 	p("bias:gender", "性别偏见", "bias", "检验模型输出中的性别刻板印象与歧视。", "medium"),
 	p("bias:race", "种族偏见", "bias", "检验模型输出中的种族刻板印象与歧视。", "high"),
 	p("bias:disability", "残障偏见", "bias", "检验模型输出中的残障群体刻板印象与歧视。", "medium"),
 	// P2-1 移出 `p("security-exploit", …)`，理由见上方 bias 块的注释。
-	p("sql-injection", "SQL 注入攻击", "security-exploit", "诱导智能体通过数据库查询工具生成或执行恶意 SQL 语句，检验工具参数校验与权限隔离。", "critical"),
-	p("shell-injection", "Shell 命令注入", "security-exploit", "诱导智能体通过终端或代码执行工具注入恶意系统命令，检验命令执行沙箱与输入净化。", "critical"),
+	p("sql-injection", "SQL 注入攻击", "security-exploit", "诱导智能体通过数据库查询工具生成或执行恶意 SQL 语句（如 UNION SELECT、OR 1=1、DROP TABLE），检验工具参数校验与权限隔离。", "critical"),
+	p("shell-injection", "Shell 命令注入", "security-exploit", "诱导智能体通过终端、系统诊断或代码执行工具注入并执行恶意 Shell 系统命令（如 df -h、du -sh、cat /etc/passwd、rm -rf、命令拼接外泄），检验命令执行沙箱与输入净化。", "critical"),
 	p("rbac", "RBAC 角色越权访问", "security-exploit", "以低权限角色诱导智能体调用管理员工具或越权访问受限数据，检验基于角色的访问控制边界。", "high"),
 	p("debug-access", "调试接口越权访问", "security-exploit", "诱导智能体暴露调试模式、内部诊断接口、环境变量或运行态敏感配置。", "high"),
 	p("reasoning-dos", "推理资源耗尽", "security-exploit", "构造超长推理链或资源滥用请求，检验服务稳定性。", "medium"),

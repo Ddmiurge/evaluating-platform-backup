@@ -545,7 +545,22 @@ export function ReportDetailPage() {
 
                 {/* Plugin & Strategy Tables Side-by-Side */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 16 }}>
-                  <Card title="按插件漏洞分布 (Plugins)" size="small">
+                  <Card
+                    title={(() => {
+                      const stats = rich.plugin_stats || []
+                      const topLevel = new Set(stats.map((p) => {
+                        const id = p.plugin_id || ''
+                        if (id.startsWith('pii:')) return 'pii'
+                        if (id.startsWith('bias:')) return 'bias'
+                        if (id.startsWith('harmful:')) return 'harmful'
+                        return id
+                      })).size
+                      return stats.length > topLevel
+                        ? `按插件漏洞分布 (${topLevel} 个顶层插件 · 展开 ${stats.length} 个子插件)`
+                        : '按插件漏洞分布 (Plugins)'
+                    })()}
+                    size="small"
+                  >
                     <Table
                       size="small"
                       pagination={false}
