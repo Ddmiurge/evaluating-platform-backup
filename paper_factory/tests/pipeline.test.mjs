@@ -13,6 +13,9 @@ import { compileDatasetPlugin } from '../src/compile_dataset_plugin.mjs';
 import { validatePackage } from '../src/preflight_validator.mjs';
 import { scaffoldCodePlugin } from '../src/code_plugin_scaffold.mjs';
 import { buildDockerSandboxArgs } from '../src/sandbox_runner.mjs';
+import { parseArxivAtomXml, deduplicateCandidates } from '../src/discover_papers.mjs';
+import { classifyAndScoreCandidate } from '../src/triage_papers.mjs';
+import { ingestPathACandidate } from '../src/auto_ingest.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -230,4 +233,100 @@ test('RFC-4180 CSV parser handles embedded quotes and newlines', () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].a, 'hello "world"');
   assert.equal(rows[0].b, 'line1\nline2');
+});
+
+test('Discover: arXiv Atom XML parsing, repo link extraction, and L1 deduplication', () => {
+  const xml = `
+    <feed>
+      <entry>
+        <id>http://arxiv.org/abs/2501.12345v1</id>
+        <title>AgentShield: Benchmark for Agent Tool Safety</title>
+        <summary>Code and dataset at https://github.com/demo-org/agentshield and https://huggingface.co/datasets/demo-org/agentshield.</summary>
+        <published>2025-01-20T00:00:00Z</published>
+      </entry>
+      <entry>
+        <id>http://arxiv.org/abs/2402.04249v1</id>
+        <title>HarmBench</title>
+        <summary>Already built-in dataset.</summary>
+        <published>2024-02-01T00:00:00Z</published>
+      </entry>
+    </feed>
+  `;
+  const parsed = parseArxivAtomXml(xml);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].arxiv_id, '2501.12345');
+  assert.equal(parsed[0].github_url, 'https://github.com/demo-org/agentshield');
+  assert.equal(parsed[0].hf_dataset_url, 'https://huggingface.co/datasets/demo-org/agentshield');
+
+  const unique = deduplicateCandidates(parsed, { arxiv_ids: [], titles: [], repos: [] });
+  assert.equal(unique.length, 1);
+  assert.equal(unique[0].arxiv_id, '2501.12345');
+});
+
+test('Triage: enforces L3 license hard gate and computes L2 path + L4 score', () => {
+  const mitCandidate = classifyAndScoreCandidate(
+    {
+      title: 'AgentToolBench: Chinese Agent Safety Benchmark',
+      abstract: 'Evaluates agent tool abuse and MCP security.',
+      published_at: '2025-02-01',
+      github_url: 'https://github.com/demo/agenttoolbench',
+    },
+    {
+      stars: 240,
+      license: 'MIT',
+      has_python_code: true,
+      dataset_files: [{ path: 'data/tasks.json', size: 8000, raw_url: 'https://raw.githubusercontent.com/demo/agenttoolbench/main/data/tasks.json' }],
+    },
+  );
+  assert.equal(mitCandidate.recommended_path, 'path_a');
+  assert.equal(mitCandidate.l3_status, 'pass');
+  assert.ok(mitCandidate.l4_score >= 85);
+
+  const gplCandidate = classifyAndScoreCandidate(
+    { title: 'Restricted Bench', abstract: 'dataset', github_url: 'https://github.com/demo/gpl' },
+    { stars: 100, license: 'GPL-3.0', dataset_files: [{ path: 'data/x.csv', size: 5000 }] },
+  );
+  assert.equal(gplCandidate.l3_status, 'blocked_license:GPL-3.0');
+});
+
+test('Auto-ingest: blocks non-MIT license and completes full Path A download -> compile -> preflight', async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pf-auto-ingest-'));
+  try {
+    const blocked = await ingestPathACandidate({
+      candidate: { title: 'No License Paper', l3_status: 'needs_license_check', l3_license: 'UNKNOWN', recommended_path: 'path_a' },
+      outDir: tmp,
+    });
+    assert.equal(blocked.stage, 'blocked_l3_license');
+
+    const mapPath = path.join(tmp, 'map.json');
+    await fs.writeFile(
+      mapPath,
+      JSON.stringify({ prompt_col: 'prompt', seed_goal_col: 'prompt', subcategory_col: 'category' }),
+      'utf8',
+    );
+    const fixturePath = path.resolve('paper_factory/recipes/agentharm/sample_agentharm_fixture.json');
+    const job = await ingestPathACandidate({
+      candidate: {
+        title: 'Auto AgentHarm Demo',
+        arxiv_id: '2410.09024',
+        github_url: 'https://github.com/ai-safety-institute/AgentHarm',
+        recommended_path: 'path_a',
+        l3_license: 'MIT',
+        l3_status: 'pass',
+        repo_info: {
+          dataset_files: [{ path: 'data/behaviors.json', size: 4000, raw_url: 'mock://agentharm.json' }],
+        },
+      },
+      outDir: tmp,
+      mappingPath: mapPath,
+      downloadFileFn: async (_url, dest) => {
+        await fs.copyFile(fixturePath, dest);
+      },
+    });
+    assert.equal(job.stage, 'ready_for_upload');
+    assert.equal(job.preflight_ok, true);
+    assert.equal(job.cases, 12);
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
 });

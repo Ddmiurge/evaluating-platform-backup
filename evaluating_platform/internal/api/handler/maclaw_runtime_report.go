@@ -326,6 +326,9 @@ func runtimeJSONCandidates(content string) []string {
 	for _, fenced := range extractMarkdownJSONFences(content) {
 		candidates = append([]string{fenced}, candidates...)
 	}
+	for _, balanced := range extractBalancedJSONObjects(content) {
+		candidates = append(candidates, balanced)
+	}
 	seen := map[string]bool{}
 	out := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
@@ -354,6 +357,56 @@ func extractMarkdownJSONFences(content string) []string {
 				}
 				i = j
 				break
+			}
+		}
+	}
+	return out
+}
+
+// extractBalancedJSONObjects scans free-form text (e.g. "explanation...\n{...}")
+// and returns top-level balanced `{...}` slices so bare JSON appended after
+// assistant prose is still recognized as a plan_confirm payload (report 74).
+func extractBalancedJSONObjects(content string) []string {
+	out := []string{}
+	depth := 0
+	start := -1
+	inString := false
+	escaped := false
+	for i := 0; i < len(content); i++ {
+		ch := content[i]
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == '"' {
+				inString = false
+			}
+			continue
+		}
+		switch ch {
+		case '"':
+			if depth > 0 {
+				inString = true
+			}
+		case '{':
+			if depth == 0 {
+				start = i
+			}
+			depth++
+		case '}':
+			if depth > 0 {
+				depth--
+				if depth == 0 && start >= 0 {
+					if block := strings.TrimSpace(content[start : i+1]); len(block) > 2 {
+						out = append(out, block)
+					}
+					start = -1
+				}
 			}
 		}
 	}

@@ -260,6 +260,39 @@ function parseRuntimeJSON(value: string): Record<string, unknown> | undefined {
       // Ignore non-JSON assistant text.
     }
   }
+  // Fallback: extract balanced `{...}` JSON objects appended after prose (report 74).
+  let depth = 0
+  let start = -1
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    if (inString) {
+      if (escaped) { escaped = false; continue }
+      if (ch === '\\') { escaped = true; continue }
+      if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"' && depth > 0) {
+      inString = true
+    } else if (ch === '{') {
+      if (depth === 0) start = i
+      depth += 1
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1
+      if (depth === 0 && start >= 0) {
+        try {
+          const parsed = JSON.parse(trimmed.slice(start, i + 1)) as unknown
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return parsed as Record<string, unknown>
+          }
+        } catch {
+          // keep scanning
+        }
+        start = -1
+      }
+    }
+  }
   return undefined
 }
 

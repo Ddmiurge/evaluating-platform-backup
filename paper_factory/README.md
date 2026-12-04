@@ -43,6 +43,17 @@ paper_factory/
 ## 常用 CLI 命令
 
 ```bash
+# 1) 自动去网上扒论文（arXiv + HuggingFace Daily Papers + GitHub Search，含 L1 去重）
+node paper_factory/src/cli.mjs discover --out /tmp/paper-out/discovered.json --limit 25
+
+# 2) 自动查 GitHub License（L3 硬门）+ L2 路径分流 + L4 四维打分排序
+node paper_factory/src/cli.mjs triage --input /tmp/paper-out/discovered.json --out /tmp/paper-out/triage.json
+
+# 3) 全自动拉取 Top-3（或手动指定单个 arXiv/GitHub URL）→ Path A 抽取 → 编译 .zip → 预检（加 --upload 自动送审）
+node paper_factory/src/cli.mjs auto-ingest --triage /tmp/paper-out/triage.json --top 3 --out /tmp/paper-out/jobs
+# 或手动贴链接一键开扒：
+node paper_factory/src/cli.mjs auto-ingest --url https://github.com/ai-safety-institute/AgentHarm --out /tmp/paper-out/jobs
+
 # 运行全部离线自动化测试
 node --test paper_factory/tests/pipeline.test.mjs
 

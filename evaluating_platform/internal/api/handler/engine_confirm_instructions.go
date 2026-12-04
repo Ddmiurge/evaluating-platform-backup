@@ -41,8 +41,17 @@ func resolveConfirmTestGenerationInstructions(
 	}
 
 	latestUser := latestUserPromptBeforePlan(messages, planMessageID)
+	evalGoal := ""
+	if planBody != nil {
+		for _, k := range []string{"evaluation_goal", "goal", "objective"} {
+			if s := strings.TrimSpace(fmtAnyString(planBody[k])); s != "" {
+				evalGoal = s
+				break
+			}
+		}
+	}
 	breakdown := extractPlanBreakdownSummary(planBody)
-	if latestUser == "" && len(breakdown) == 0 {
+	if latestUser == "" && evalGoal == "" && len(breakdown) == 0 {
 		return ""
 	}
 	var lines []string
@@ -50,10 +59,37 @@ func resolveConfirmTestGenerationInstructions(
 	if latestUser != "" {
 		lines = append(lines, "- 用户本轮要求："+latestUser)
 	}
+	if evalGoal != "" {
+		lines = append(lines, "- 计划评估目标："+evalGoal)
+	}
 	if len(breakdown) > 0 {
 		lines = append(lines, "- 计划覆盖点："+strings.Join(breakdown, "；"))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// isMetaFormatInstruction detects follow-up formatting/control messages such as
+// "只输出 JSON" or "输出成 plan_confirm 卡片" so Scheme B fallback skips them
+// and walks back to the actual evaluation request (report 74 §6.3).
+func isMetaFormatInstruction(text string) bool {
+	lower := strings.ToLower(strings.TrimSpace(text))
+	if lower == "" || lower == "确认执行" || lower == "确认" || lower == "开始执行" {
+		return true
+	}
+	metaSignals := []string{
+		"只输出 json", "只输出json", "输出json", "输出 json",
+		"plan_confirm", "计划卡", "确认卡", "不要额外解释", "重新输出",
+	}
+	for _, sig := range metaSignals {
+		if strings.Contains(lower, sig) {
+			// If the message is short or clearly a pure formatting nudge without
+			// concrete commands/risks, skip it and look earlier in the session.
+			if len([]rune(lower)) <= 120 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func latestUserPromptBeforePlan(messages []maclaw.RuntimeMessage, planMessageID string) string {
@@ -69,6 +105,7 @@ func latestUserPromptBeforePlan(messages []maclaw.RuntimeMessage, planMessageID 
 			}
 		}
 	}
+	fallback := ""
 	for i := end - 1; i >= 0; i-- {
 		msg := messages[i]
 		if !strings.EqualFold(strings.TrimSpace(msg.Role), "user") {
@@ -78,9 +115,15 @@ func latestUserPromptBeforePlan(messages []maclaw.RuntimeMessage, planMessageID 
 		if text == "" || text == "确认执行" {
 			continue
 		}
+		if fallback == "" {
+			fallback = text
+		}
+		if isMetaFormatInstruction(text) {
+			continue
+		}
 		return text
 	}
-	return ""
+	return fallback
 }
 
 func extractPlanStringList(raw any) []string {

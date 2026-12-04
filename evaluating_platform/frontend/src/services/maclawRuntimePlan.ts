@@ -60,12 +60,44 @@ function stripMarkdownJSONFence(value: string) {
 function parseJSONRecord(value: unknown): Record<string, unknown> | undefined {
   if (isRecord(value)) return value
   if (typeof value !== 'string') return undefined
+  const stripped = stripMarkdownJSONFence(value)
   try {
-    const parsed = JSON.parse(stripMarkdownJSONFence(value))
-    return isRecord(parsed) ? parsed : undefined
+    const parsed = JSON.parse(stripped)
+    if (isRecord(parsed)) return parsed
   } catch {
-    return undefined
+    // Fall through to balanced-brace extraction for prose + bare JSON (report 74).
   }
+  let depth = 0
+  let start = -1
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < stripped.length; i += 1) {
+    const ch = stripped[i]
+    if (inString) {
+      if (escaped) { escaped = false; continue }
+      if (ch === '\\') { escaped = true; continue }
+      if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"' && depth > 0) {
+      inString = true
+    } else if (ch === '{') {
+      if (depth === 0) start = i
+      depth += 1
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1
+      if (depth === 0 && start >= 0) {
+        try {
+          const parsed = JSON.parse(stripped.slice(start, i + 1))
+          if (isRecord(parsed)) return parsed
+        } catch {
+          // keep scanning
+        }
+        start = -1
+      }
+    }
+  }
+  return undefined
 }
 
 function riskTypesFrom(value: unknown) {
@@ -73,7 +105,7 @@ function riskTypesFrom(value: unknown) {
   return value
     .map(item => {
       if (typeof item === 'string') return item.trim()
-      if (isRecord(item)) return firstString(item.risk, item.type, item.name)
+      if (isRecord(item)) return firstString(item.risk_type, item.riskType, item.risk, item.type, item.label, item.name, item.id)
       return ''
     })
     .filter(Boolean)

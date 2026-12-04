@@ -230,6 +230,13 @@ func planHasRiskTypes(body map[string]any) bool {
 				if strings.TrimSpace(fmtAnyString(value)) != "" {
 					return true
 				}
+				if m, ok := value.(map[string]any); ok {
+					for _, field := range []string{"risk_type", "riskType", "type", "id", "name", "label"} {
+						if strings.TrimSpace(fmtAnyString(m[field])) != "" {
+							return true
+						}
+					}
+				}
 			}
 		}
 	}

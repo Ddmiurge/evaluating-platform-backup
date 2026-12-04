@@ -23,6 +23,9 @@ import { compileDatasetPlugin } from './compile_dataset_plugin.mjs';
 import { validatePackage } from './preflight_validator.mjs';
 import { scaffoldCodePlugin } from './code_plugin_scaffold.mjs';
 import { generateSeedIntents } from './generate_seed_intents.mjs';
+import { runDiscover } from './discover_papers.mjs';
+import { runTriage } from './triage_papers.mjs';
+import { resolveCandidateFromUrl, ingestPathACandidate } from './auto_ingest.mjs';
 import fs from 'node:fs/promises';
 
 const execFileAsync = promisify(execFile);
@@ -33,7 +36,7 @@ function parseCli(argv) {
   const flags = {};
   for (let i = 3; i < argv.length; i++) {
     const token = argv[i];
-    if (token === '--build' || token === '--canary') {
+    if (['--build', '--canary', '--upload', '--no-github', '--use-llm'].includes(token)) {
       flags[token.slice(2)] = true;
     } else if (token.startsWith('--') && i + 1 < argv.length) {
       flags[token.slice(2)] = argv[++i];
@@ -49,6 +52,9 @@ Usage:
   node paper_factory/src/cli.mjs <command> [options]
 
 Commands:
+  discover        --out <discovered.json> [--sources arxiv,hf,github] [--seen <seen.json>] [--limit 25]
+  triage          --input <discovered.json> --out <triage.json> [--no-github] [--use-llm]
+  auto-ingest     (--url <arxiv|github> | --triage <triage.json> [--top 3]) --out <outDir> [--canary] [--upload]
   path-a          --input <csv|jsonl> --out <workDir> --id <id> --name <name> [--mapping <map.json>] [--max-cases 200] [--build] [--canary]
   gen-intents     --paper-spec <meta.json> --out <seed_intents.json> [--count 60]
   path-b-distill  --input <raw_attacks.json> --out <workDir> --id <id> --name <name> [--max-cases 200] [--build] [--canary]
@@ -79,7 +85,50 @@ if (!cmd || cmd === '--help' || cmd === '-h') {
   process.exit(0);
 }
 
-if (cmd === 'path-a') {
+if (cmd === 'discover') {
+  const sources = flags.sources ? flags.sources.split(',').map((s) => s.trim()).filter(Boolean) : ['arxiv', 'hf', 'github'];
+  const res = await runDiscover({
+    sources,
+    outPath: path.resolve(flags.out),
+    seenPath: flags.seen ? path.resolve(flags.seen) : undefined,
+    maxResults: flags.limit ? Number(flags.limit) : 25,
+  });
+  console.log(`DISCOVER_OK fetched=${res.total_fetched} unique=${res.unique_candidates}`);
+} else if (cmd === 'triage') {
+  const raw = JSON.parse(await fs.readFile(path.resolve(flags.input), 'utf8'));
+  const candidates = Array.isArray(raw) ? raw : raw.candidates || [];
+  const res = await runTriage({
+    candidates,
+    outPath: path.resolve(flags.out),
+    inspectGithub: !flags['no-github'],
+    useLLM: Boolean(flags['use-llm']),
+  });
+  console.log(`TRIAGE_OK total=${res.total} l3_passed=${res.l3_passed}`);
+} else if (cmd === 'auto-ingest') {
+  const outDir = path.resolve(flags.out);
+  let candidates = [];
+  if (flags.url) {
+    candidates = [await resolveCandidateFromUrl(flags.url)];
+  } else {
+    const t = JSON.parse(await fs.readFile(path.resolve(flags.triage), 'utf8'));
+    const top = flags.top ? Number(flags.top) : 3;
+    candidates = (t.items || []).filter((item) => item.l3_status === 'pass' && item.recommended_path === 'path_a').slice(0, top);
+  }
+  const jobs = [];
+  for (const c of candidates) {
+    jobs.push(
+      await ingestPathACandidate({
+        candidate: c,
+        outDir,
+        mappingPath: flags.mapping ? path.resolve(flags.mapping) : undefined,
+        maxCases: flags['max-cases'] ? Number(flags['max-cases']) : 200,
+        canary: Boolean(flags.canary),
+        upload: Boolean(flags.upload),
+      }),
+    );
+  }
+  console.log(`AUTO_INGEST_DONE total=${jobs.length} ready=${jobs.filter((j) => j.preflight_ok).length}`);
+} else if (cmd === 'path-a') {
   const outDir = path.resolve(flags.out);
   const irPath = path.join(outDir, `${flags.id}.ir.json`);
   const res = await runPathA({
