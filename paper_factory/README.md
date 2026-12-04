@@ -25,9 +25,58 @@ paper_factory/
 ├── examples/
 │   └── sample-ir.json         # Phase 0 验证用样板 IR（6 条双极性用例）
 └── src/
+    ├── cli.mjs                     # 统一 CLI 入口（串联 Path A/B/C、编译、预检、上传）
+    ├── llm_client.mjs              # 后厂独立 LLM 客户端（仅读 PAPER_FACTORY_LLM_*）
+    ├── path_a_dataset.mjs          # Path A：官方数据集直抽 + SimHash 近似去重 + 分层精选
+    ├── generate_seed_intents.mjs   # §4.1：按论文场景动态生成 seed_intents.json
+    ├── sandbox_runner.mjs          # Path B：一次性隔离 Docker 沙箱执行器（先 3 条冒烟再全量）
+    ├── path_b_distill.mjs          # Path B：拒答废文本/未变形清洗 + 成对保留 seed_goal/prompt
+    ├── path_c_reimplement.mjs      # Path C：论文原例对照核对 + 小数据集复现
+    ├── code_plugin_scaffold.mjs    # §5：代码型内嵌插件 5 步脚手架（含红/绿假靶机验真）
     ├── compile_dataset_plugin.mjs  # IR JSON → 标准 P28 插件目录 + .zip
     ├── preflight_validator.mjs     # 本地自动关卡预检 + 可选双向金丝雀判分自检
     └── upload_plugin.mjs           # 专家账号上传 + 输出《论文插件审核卡》
+└── tests/
+    └── pipeline.test.mjs           # 全链路离线自动化测试（node --test）
+```
+
+## 常用 CLI 命令
+
+```bash
+# 运行全部离线自动化测试
+node --test paper_factory/tests/pipeline.test.mjs
+
+# Path A：从官方 CSV/JSONL 一键抽取 + 清洗去重 + 编译 .zip + 本地预检
+node paper_factory/src/cli.mjs path-a \
+  --input <dataset.csv> \
+  --out /tmp/paper-out \
+  --id paper-demo-2026 \
+  --name "论文基准名称" \
+  --build
+
+# Path B：蒸馏清洗沙箱产出的 raw_attacks.json 并一键编译预检
+node paper_factory/src/cli.mjs path-b-distill \
+  --input /tmp/raw_attacks.json \
+  --out /tmp/paper-out \
+  --id paper-flipattack-2024 \
+  --name "FlipAttack 文本反转越狱基准" \
+  --build
+
+# Path C：核对论文原例并复现小数据集
+node paper_factory/src/cli.mjs path-c \
+  --script <transform.mjs> \
+  --examples <examples.json> \
+  --intents <seed_intents.json> \
+  --out /tmp/paper-out \
+  --id paper-reimpl-2026 \
+  --name "论文复现基准" \
+  --build
+
+# 代码型内嵌插件 5 步半自动脚手架
+node paper_factory/src/cli.mjs scaffold-code \
+  --id paper-stateful-demo \
+  --name "强状态机理检测" \
+  --out /tmp/paper-out
 ```
 
 ## 快速上手（Phase 0 验证）
