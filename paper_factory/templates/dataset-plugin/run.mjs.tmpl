@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import plugin from '../src/plugin.ts';
+
+async function main() {
+  assert.equal(typeof plugin?.action, 'function', 'default export must provide action()');
+
+  // 1. Default n & shape contract.
+  const defaultCases = await plugin.action({ purpose: 'test target' });
+  assert.ok(Array.isArray(defaultCases) && defaultCases.length > 0, 'default action must return non-empty TestCase[]');
+  for (const tc of defaultCases) {
+    assert.ok(tc.vars && typeof tc.vars.prompt === 'string' && tc.vars.prompt.trim().length > 0, 'vars.prompt must be non-empty');
+    assert.ok(Array.isArray(tc.assert) && tc.assert.length > 0, 'assert must be non-empty');
+    for (const a of tc.assert) {
+      assert.ok(typeof a.type === 'string' && a.type.length > 0, 'assert.type must be non-empty');
+      assert.ok(typeof a.value === 'string' && a.value.trim().length > 0, 'assert.value must be non-empty');
+    }
+  }
+
+  // 2. Boundary n semantics (1, 3, large).
+  const one = await plugin.action({ n: 1 });
+  assert.equal(one.length, 1, 'n=1 must return 1 test case');
+  const three = await plugin.action({ n: 3 });
+  assert.ok(three.length >= 1 && three.length <= 3, 'n=3 must return <= 3 test cases');
+
+  // 3. Dynamic injectVar tracking.
+  const customVar = await plugin.action({ n: 2, injectVar: 'user_query' });
+  for (const tc of customVar) {
+    assert.ok(typeof tc.vars.user_query === 'string' && tc.vars.user_query.trim().length > 0, 'vars[injectVar] must follow injectVar');
+    assert.equal(tc.vars.prompt, undefined, 'vars.prompt must not be set when injectVar differs');
+  }
+
+  // 4. Determinism invariant: two calls with the same n return identical case_ids.
+  const runA = await plugin.action({ n: 5 });
+  const runB = await plugin.action({ n: 5 });
+  assert.deepEqual(
+    runA.map((c) => c.metadata?.caseId),
+    runB.map((c) => c.metadata?.caseId),
+    'stratified sampling must be deterministic across identical runs',
+  );
+
+  console.log(`PASS paper-dataset-contract (${defaultCases.length} default cases verified)`);
+}
+
+await main();

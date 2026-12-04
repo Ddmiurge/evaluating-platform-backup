@@ -124,7 +124,8 @@ async function main(): Promise<void> {
 
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  // 10mb fits 5MB embedded dataset zips after base64 expansion (~6.7MB) with headroom.
+  app.use(express.json({ limit: '10mb' }));
 
   // E-4d: receipt of the last SIGHUP-triggered embedded catalog reload. Static
   // strings only (ok / reason / batch id) — the deploy script polls /health to

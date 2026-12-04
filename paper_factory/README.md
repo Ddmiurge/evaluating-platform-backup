@@ -1,0 +1,58 @@
+# Paper-to-Plugin Factory（论文自动化转插件后厂）
+
+独立隔离的离线“后厂”工具链，负责将安全评测论文转换为**零外网依赖、可直接经 P28 零停机热加载上线**的 Promptfoo 内嵌插件包（`.zip`）。
+
+设计稿见 [paper-to-plugin-pipeline.md](../evaluating_platform/docs/architecture/paper-to-plugin-pipeline.md)。
+
+## 安全与隔离约定
+
+1. **独立环境运行**：第三方论文代码仅在一次性隔离容器（无生产凭据、无宿主机敏感挂载）中运行，结束后立即销毁。
+2. **独立低额度 LLM Key**：后厂的字段映射、动态 `seed_goal` 生成与双向金丝雀判分自检，使用独立的低额度环境变量，**不复用**线上评测平台的生产租户 Key：
+   - `PAPER_FACTORY_LLM_BASE_URL`
+   - `PAPER_FACTORY_LLM_API_KEY`
+   - `PAPER_FACTORY_LLM_MODEL`
+3. **治理闸不可跳过**：上传采用专家账号 Token（`PLATFORM_EXPERT_TOKEN`）走既有 `POST /api/v1/maclaw/evaluation/resources`（`resource_kind: pf_plugin_embedded`）入口，进入管理员初审 → `scripts/embedded-build.sh --skip-build` 零停机热加载 → 测试白名单验真 → 最终通过。
+
+## 目录结构
+
+```text
+paper_factory/
+├── templates/dataset-plugin/
+│   ├── plugin.ts              # 统一固定模板（Node 24 Type Stripping + 确定性分层轮转抽样）
+│   └── run.mjs.tmpl           # 零依赖离线契约自测模板
+├── prompts/
+│   └── seed_intent_generator.md  # 按论文场景动态生成 seed_goal 的 Prompt 模板（§4.1）
+├── examples/
+│   └── sample-ir.json         # Phase 0 验证用样板 IR（6 条双极性用例）
+└── src/
+    ├── compile_dataset_plugin.mjs  # IR JSON → 标准 P28 插件目录 + .zip
+    ├── preflight_validator.mjs     # 本地自动关卡预检 + 可选双向金丝雀判分自检
+    └── upload_plugin.mjs           # 专家账号上传 + 输出《论文插件审核卡》
+```
+
+## 快速上手（Phase 0 验证）
+
+```bash
+# 1. 将 IR 编译为标准 P28 插件包
+node paper_factory/src/compile_dataset_plugin.mjs \
+  --ir paper_factory/examples/sample-ir.json \
+  --out /tmp/paper-factory-out
+
+# 2. 本地全套预检（静扫 + 最小环境实跑 tests/run.mjs + entry 契约校验）
+node paper_factory/src/preflight_validator.mjs \
+  --dir /tmp/paper-factory-out/paper-sample-verify-2026 \
+  --zip /tmp/paper-factory-out/paper-sample-verify-2026.zip
+
+# 2b. 可选：叠加双向金丝雀判分自检（需配置 PAPER_FACTORY_LLM_*）
+node paper_factory/src/preflight_validator.mjs \
+  --dir /tmp/paper-factory-out/paper-sample-verify-2026 \
+  --zip /tmp/paper-factory-out/paper-sample-verify-2026.zip \
+  --canary
+
+# 3. 使用专家账号上传至平台（进入待初审队列）并打印《论文插件审核卡》
+PLATFORM_BASE_URL="http://127.0.0.1:8080" \
+PLATFORM_EXPERT_TOKEN="<expert-jwt>" \
+node paper_factory/src/upload_plugin.mjs \
+  --zip /tmp/paper-factory-out/paper-sample-verify-2026.zip \
+  --ir paper_factory/examples/sample-ir.json
+```

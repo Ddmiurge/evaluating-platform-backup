@@ -54,7 +54,8 @@ export interface EmbeddedPackageProbeResult {
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_FILES = 64;
-const MAX_UNCOMPRESSED = 4 * 1024 * 1024;
+const MAX_ZIP_BYTES = 5 * 1024 * 1024;
+const MAX_UNCOMPRESSED = 20 * 1024 * 1024;
 
 /**
  * Environment for the package's own code.
@@ -91,8 +92,8 @@ export async function probeEmbeddedPackage(
   } catch {
     return fail('embedded_payload_encoding', '包正文不是合法 base64。');
   }
-  if (zip.length === 0 || zip.length > 512 * 1024) {
-    return fail('embedded_too_large', '压缩包超过 512KB 上限。');
+  if (zip.length === 0 || zip.length > MAX_ZIP_BYTES) {
+    return fail('embedded_too_large', '压缩包超过 5MB 上限。');
   }
   if (input.testEntry !== 'tests/run.mjs') {
     return fail('embedded_tests_contract', '包内测试必须是 tests/run.mjs（零依赖、离线可跑）。');

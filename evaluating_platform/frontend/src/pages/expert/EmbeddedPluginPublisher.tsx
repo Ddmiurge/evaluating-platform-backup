@@ -24,7 +24,7 @@ const { Text, Title } = Typography
  * （与其它资源同一加密存储出口）；manifest 解析是后端的权威，前端只做
  * 扩展名/大小两道快检，把注定被拒的文件挡在提交前。
  */
-const MAX_ZIP_BYTES = 512 * 1024
+const MAX_ZIP_BYTES = 5 * 1024 * 1024
 
 export function EmbeddedPluginPublisher() {
   const [items, setItems] = useState<EmbeddedPluginSummary[]>([])
@@ -62,7 +62,7 @@ export function EmbeddedPluginPublisher() {
       return false
     }
     if (file.size > MAX_ZIP_BYTES) {
-      message.error(`压缩包 ${Math.round(file.size / 1024)} KB 超过 512KB 上限`)
+      message.error(`压缩包 ${(file.size / (1024 * 1024)).toFixed(2)} MB 超过 5MB 上限`)
       return false
     }
     setPendingFile(file)
@@ -208,7 +208,7 @@ export function EmbeddedPluginPublisher() {
           showIcon
           style={{ marginBottom: 12 }}
           message="包结构：manifest.yaml + src/ + tests/（tests/run.mjs 必须存在）"
-          description="仅 .zip，≤512KB。manifest 以后端解析为准；上传后进入自动关卡，被拒会在此列表给出可操作原因。"
+          description="仅 .zip，≤5MB。manifest 以后端解析为准；上传后进入自动关卡，被拒会在此列表给出可操作原因。"
         />
         {reviseOf && (
           <Alert

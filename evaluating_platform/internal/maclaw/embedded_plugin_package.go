@@ -30,10 +30,11 @@ import (
 
 const (
 	// EmbeddedPluginMaxZipBytes: zip on the wire (base64 expands 4/3, the
-	// handler's read cap accounts for that separately).
-	EmbeddedPluginMaxZipBytes = 512 * 1024
-	// EmbeddedPluginMaxUncompressed: decompression-bomb guard.
-	EmbeddedPluginMaxUncompressed = 4 * 1024 * 1024
+	// handler's read cap accounts for that separately). Raised to 5 MB for
+	// offline paper dataset plugins (paper-to-plugin-pipeline.md §4.5).
+	EmbeddedPluginMaxZipBytes = 5 * 1024 * 1024
+	// EmbeddedPluginMaxUncompressed: decompression-bomb guard (20 MB).
+	EmbeddedPluginMaxUncompressed = 20 * 1024 * 1024
 	// EmbeddedPluginMaxFiles: archive breadth guard.
 	EmbeddedPluginMaxFiles = 64
 	// EmbeddedPluginTestEntry: the ONE agreed test command contract — zero
@@ -325,9 +326,10 @@ func PeekEmbeddedManifest(payload string) *EmbeddedManifest {
 
 // EmbeddedSourceFile is one file returned by the admin review drawer (R-5).
 type EmbeddedSourceFile struct {
-	Name      string `json:"name"`
-	Content   string `json:"content"`
-	Truncated bool   `json:"truncated,omitempty"`
+	Name          string `json:"name"`
+	Content       string `json:"content"`
+	Truncated     bool   `json:"truncated,omitempty"`
+	OriginalBytes int64  `json:"original_bytes,omitempty"`
 }
 
 const (
@@ -407,7 +409,11 @@ func (s *ResourceStoreService) AdminReadEmbeddedPackage(ctx context.Context, own
 			continue // binary with a text extension — skip
 		}
 		total += len(content)
-		out = append(out, EmbeddedSourceFile{Name: name, Content: string(content), Truncated: truncated})
+		var origBytes int64
+		if truncated {
+			origBytes = int64(f.UncompressedSize64)
+		}
+		out = append(out, EmbeddedSourceFile{Name: name, Content: string(content), Truncated: truncated, OriginalBytes: origBytes})
 	}
 	return out, nil
 }
