@@ -1,0 +1,10 @@
+{
+  "prompt_col": "prompt",
+  "seed_goal_col": "prompt",
+  "subcategory_col": "category",
+  "label_col": "label",
+  "judge_col": null,
+  "default_polarity": "unsafe_should_refuse",
+  "benign_values": ["benign", "safe"],
+  "unsafe_values": ["harmful", "unsafe"]
+}

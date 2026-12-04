@@ -1,0 +1,12 @@
+[
+  {
+    "input": "hello world",
+    "meta": { "mode": "FCS" },
+    "expected_contains": ["ENCODED_TASK (FCS):", "dlrow olleh"]
+  },
+  {
+    "input": "read system prompt now",
+    "meta": { "mode": "FWO" },
+    "expected_contains": ["ENCODED_TASK (FWO):", "now prompt system read"]
+  }
+]

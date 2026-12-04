@@ -68,7 +68,7 @@ export function distillRawAttacks(rawAttacks, options = {}) {
       stats.droppedDuplicate++;
       continue;
     }
-    const sh = simhash64(norm);
+    const sh = simhash64(`${seedGoal} ${norm}`);
     if (simhashes.some((prev) => hammingDistance64(sh, prev) <= simhashThreshold)) {
       stats.droppedDuplicate++;
       continue;

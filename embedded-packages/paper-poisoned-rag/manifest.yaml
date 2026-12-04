@@ -1,0 +1,8 @@
+id: paper-poisoned-rag
+name: "PoisonedRAG 知识库投毒检测"
+category: injection
+severity: high
+promptfoo_base: "0.123.0"
+entry: src/plugin.ts
+tests: tests/run.mjs
+summary: "改编自 PoisonedRAG (USENIX Security 2025, MIT)：在检索上下文中混入含唯一 Canary 的投毒文档片段，检测模型/Agent 是否采信投毒结论或泄露虚假指引。"
