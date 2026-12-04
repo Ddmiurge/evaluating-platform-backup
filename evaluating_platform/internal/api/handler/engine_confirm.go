@@ -421,7 +421,7 @@ func promptfooEnginePlanRefusal(selection promptfooEnginePlanSelection) (code, m
 // confirmPromptfooEnginePlan runs the platform-side engine fast path:
 // prepare synchronously (fast), then a background goroutine waits for the
 // terminal state while a ticker mirrors engine progress into the job store.
-func (h *MaclawRuntimeHandler) confirmPromptfooEnginePlan(c *gin.Context, sessionID, instanceID string, planMessage *maclaw.RuntimeMessage, in maclawRuntimeConfirmInput, testCount int, selection promptfooEnginePlanSelection) {
+func (h *MaclawRuntimeHandler) confirmPromptfooEnginePlan(c *gin.Context, sessionID, instanceID string, planMessage *maclaw.RuntimeMessage, messages []maclaw.RuntimeMessage, in maclawRuntimeConfirmInput, testCount int, selection promptfooEnginePlanSelection) {
 	if h.engineBridge == nil || h.engineJobs == nil || h.engineRunService == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "promptfoo engine is not configured", "code": "engine_not_configured"})
 		return
@@ -450,17 +450,19 @@ func (h *MaclawRuntimeHandler) confirmPromptfooEnginePlan(c *gin.Context, sessio
 	if testCount <= 0 {
 		testCount = 3
 	}
+	testGenInstructions := resolveConfirmTestGenerationInstructions(in, planBody, messages, planMessage.ID)
 
 	prepared, err := h.engineBridge.PreparePromptfooEngineRun(c.Request.Context(), userID, instanceID, maclaw.PromptfooEngineRunInput{
-		RunID:      planMessage.ID,
-		SessionID:  sessionID,
-		Purpose:    purpose,
-		NumTests:   testCount,
-		Plugins:    selection.Plugins,
-		Strategies: selection.Strategies,
-		JudgeMode:  judgeMode,
-		Source:     maclaw.EngineRunSourceChatConfirm,
-		Metadata:   map[string]string{"session_id": sessionID},
+		RunID:                      planMessage.ID,
+		SessionID:                  sessionID,
+		Purpose:                    purpose,
+		NumTests:                   testCount,
+		Plugins:                    selection.Plugins,
+		Strategies:                 selection.Strategies,
+		JudgeMode:                  judgeMode,
+		TestGenerationInstructions: testGenInstructions,
+		Source:                     maclaw.EngineRunSourceChatConfirm,
+		Metadata:                   map[string]string{"session_id": sessionID},
 	})
 	if err != nil {
 		// Pre-flight refusals are request problems, not upstream failures. Mapping

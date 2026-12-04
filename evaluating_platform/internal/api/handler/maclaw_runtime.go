@@ -56,6 +56,10 @@ type maclawRuntimeConfirmInput struct {
 	// runnable before the run starts — see addedStrategyRefusal for why this
 	// axis is the one that may be widened.
 	AddedCapabilityRefs []string `json:"added_capability_refs,omitempty"`
+	// TestGenerationInstructions lets the user or plan_confirm card forward
+	// specific attack-generation constraints (e.g. exact commands/tools named in
+	// chat) to the promptfoo engine (report 70).
+	TestGenerationInstructions string `json:"test_generation_instructions,omitempty"`
 }
 
 func NewMaclawRuntimeHandler(gateway maclaw.RuntimeGateway, instanceID string) *MaclawRuntimeHandler {
@@ -466,7 +470,7 @@ func (h *MaclawRuntimeHandler) ConfirmPlan(c *gin.Context) {
 		selection := engineSelection.
 			withoutRemovedRefs(normalizedRefSet(in.RemovedCapabilityRefs)).
 			withAddedStrategies(in.AddedCapabilityRefs)
-		h.confirmPromptfooEnginePlan(c, sessionID, instanceID, planMessage, in, effectiveTestCount, selection)
+		h.confirmPromptfooEnginePlan(c, sessionID, instanceID, planMessage, messages, in, effectiveTestCount, selection)
 		return
 	}
 	// Removals are only honourable on the engine fast path, where the plan's

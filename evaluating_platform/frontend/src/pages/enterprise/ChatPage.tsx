@@ -554,7 +554,7 @@ export function ChatPage() {
     await sendToSession(session.id, trimmed, false)
   }, [activeId, createSession, messages, runningSessionIds, sendToSession, sendingSessionId])
 
-  const handleConfirmPlan = useCallback(async (msgId: string, testCount: number, removedRefs?: string[], addedRefs?: string[]) => {
+  const handleConfirmPlan = useCallback(async (msgId: string, testCount: number, removedRefs?: string[], addedRefs?: string[], testGenerationInstructions?: string) => {
     if (!activeId) return
     const sessionId = activeId
     const progressMessage = buildConfirmProgressMessage(sessionId, msgId, testCount)
@@ -567,7 +567,7 @@ export function ChatPage() {
         ...messagesForSession(previous, sessionId).filter(message => message.id !== progressMessage.id),
         progressMessage,
       ]))
-      const result = await chatService.confirmPlan(sessionId, testCount, msgId, removedRefs, addedRefs)
+      const result = await chatService.confirmPlan(sessionId, testCount, msgId, removedRefs, addedRefs, testGenerationInstructions)
       if (activeIdRef.current !== sessionId) {
         if (result.job?.status === 'succeeded' || (!result.run && !result.job)) {
           markSessionRunning(sessionId, false)
@@ -813,7 +813,7 @@ export function ChatPage() {
                 <MessageBubble
                   key={msg.id}
                   msg={msg}
-                  onPlanConfirm={(rounds, planMessageId, removedRefs, addedRefs) => handleConfirmPlan(planMessageId || msg.id, rounds, removedRefs, addedRefs)}
+                  onPlanConfirm={(rounds, planMessageId, removedRefs, addedRefs, testGenInstructions) => handleConfirmPlan(planMessageId || msg.id, rounds, removedRefs, addedRefs, testGenInstructions)}
                   onQuickReply={(text) => {
                     if (!activeId || activeSending || activeRunning) return
                     void sendToSession(activeId, text, true)

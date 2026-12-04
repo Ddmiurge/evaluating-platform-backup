@@ -42,6 +42,8 @@ export interface PlanInfo {
   target_model: string
   target_id?: string
   assessment_types: string[]
+  test_generation_instructions?: string
+  coverage_requirements?: string[]
   resource_mode_preference?: string
   resource_handles?: string[]
   selected_skills?: string[]

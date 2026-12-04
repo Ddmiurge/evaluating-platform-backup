@@ -559,6 +559,7 @@ export const maclawRuntimeChatService = {
     planMessageId?: string,
     removedRefs?: string[],
     addedRefs?: string[],
+    testGenerationInstructions?: string,
   ): Promise<RuntimeSendResult> {
     const body: Record<string, unknown> = {}
     if (testCount) body.test_count = testCount
@@ -572,6 +573,9 @@ export const maclawRuntimeChatService = {
     // stays bound to the plan), and it refuses any id this deployment cannot
     // run rather than dropping it — see addedStrategyRefusal.
     if (addedRefs && addedRefs.length > 0) body.added_capability_refs = addedRefs
+    if (testGenerationInstructions && testGenerationInstructions.trim()) {
+      body.test_generation_instructions = testGenerationInstructions.trim()
+    }
     const res = await api.post<EvaluationJob>(`/maclaw/evaluation/sessions/${sessionId}/confirm`, body, { timeout: 600000 })
     const job = res.data
     const hasRun = Boolean(job.progress?.run_id || job.result?.run?.id || job.status === 'running' || job.status === 'succeeded')

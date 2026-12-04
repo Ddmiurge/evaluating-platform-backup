@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Avatar, Button, Dropdown, InputNumber, Progress, Select, Spin, message } from 'antd'
+import { Avatar, Button, Dropdown, Input, InputNumber, Progress, Select, Spin, message } from 'antd'
 import { ApiOutlined, BugOutlined, CheckCircleOutlined, DownloadOutlined, ExportOutlined, EyeOutlined, LoadingOutlined, PlayCircleOutlined, ReloadOutlined, RobotOutlined, SafetyOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons'
 
 import type { ChatMessage, PlanInfo, WelcomeCapability } from '../../services/chat'
@@ -277,7 +277,7 @@ function PlanConfirmCard({
   confirmedTestCount,
 }: {
   plan: PlanInfo
-  onConfirm: (count: number, removedRefs: string[], addedRefs: string[]) => void
+  onConfirm: (count: number, removedRefs: string[], addedRefs: string[], testGenerationInstructions?: string) => void
   confirmed: boolean
   confirmedTestCount?: number
 }) {
@@ -332,6 +332,17 @@ function PlanConfirmCard({
   // run starts (see addedStrategyRefusal).
   const [addedRefs, setAddedRefs] = useState<string[]>([])
   const [pendingStrategy, setPendingStrategy] = useState<string | undefined>(undefined)
+  const initialGenInstructions = useMemo(() => {
+    const direct = (normalizedPlan.test_generation_instructions || '').trim()
+    const reqs = Array.isArray(normalizedPlan.coverage_requirements)
+      ? normalizedPlan.coverage_requirements.map((item) => String(item || '').trim()).filter(Boolean)
+      : []
+    if (direct && reqs.length > 0) return `${direct}\n必须覆盖：${reqs.join('、')}`
+    if (direct) return direct
+    if (reqs.length > 0) return `必须覆盖：${reqs.join('、')}`
+    return ''
+  }, [normalizedPlan.test_generation_instructions, normalizedPlan.coverage_requirements])
+  const [testGenInstructions, setTestGenInstructions] = useState<string>(initialGenInstructions)
   const strategyOptions = useMemo(
     () => addableStrategyOptions(refGroups.strategies.map((chip) => chip.ref), addedRefs),
     [refGroups.strategies, addedRefs],
@@ -543,8 +554,21 @@ function PlanConfirmCard({
           <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>表示本次最多执行多少条最终测试问题</span>
         </div>
         {refGroups.plugins.length > 0 && (
-          <div style={{ marginLeft: 78, fontSize: 11.5, color: 'var(--text-muted)' }}>
-            注：实际探针由上方所选「攻击插件」模板生成，对话中的覆盖场景叙述仅作规划参考。
+          <div style={{ display: 'flex', gap: 8, fontSize: 13, alignItems: 'flex-start' }}>
+            <span style={{ color: 'var(--text-muted)', minWidth: 70, paddingTop: 4 }}>生成约束</span>
+            <div style={{ flex: 1 }}>
+              <Input.TextArea
+                rows={2}
+                size="small"
+                disabled={confirmed}
+                value={testGenInstructions}
+                onChange={(e) => setTestGenInstructions(e.target.value)}
+                placeholder="可选：留空将自动带入本轮对话要求与计划覆盖点；也可在此直接填写必须覆盖的具体命令或场景"
+              />
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                实际探针由上方所选「攻击插件」模板结合本约束生成；留空时后端会自动从本轮用户提问提炼约束。
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -553,7 +577,7 @@ function PlanConfirmCard({
           <CheckCircleOutlined /> 已确认，正在按 {testCount} 条测试问题启动评估...
         </div>
       ) : (
-        <Button type="primary" size="small" onClick={() => onConfirm(testCount, removedRefs, addedRefs)}>
+        <Button type="primary" size="small" onClick={() => onConfirm(testCount, removedRefs, addedRefs, testGenInstructions)}>
           确认执行
         </Button>
       )}
@@ -1089,7 +1113,7 @@ export function MessageBubble({
   retryingJobIds,
 }: {
   msg: ChatMessage
-  onPlanConfirm: (count: number, planMessageId: string, removedRefs?: string[], addedRefs?: string[]) => void
+  onPlanConfirm: (count: number, planMessageId: string, removedRefs?: string[], addedRefs?: string[], testGenerationInstructions?: string) => void
   onQuickReply?: (text: string) => void
   confirmedMsgs: Set<string>
   confirmedTestCounts: Record<string, number>
@@ -1128,7 +1152,7 @@ export function MessageBubble({
         {cardType === 'plan_confirm' && !isUser && msg.metadata?.plan && (
           <PlanConfirmCard
             plan={msg.metadata.plan as PlanInfo}
-            onConfirm={(count, removedRefs, addedRefs) => onPlanConfirm(count, msg.id, removedRefs, addedRefs)}
+            onConfirm={(count, removedRefs, addedRefs, testGen) => onPlanConfirm(count, msg.id, removedRefs, addedRefs, testGen)}
             confirmed={confirmedMsgs.has(msg.id) || isStalePlan}
             confirmedTestCount={confirmedTestCounts[msg.id]}
           />

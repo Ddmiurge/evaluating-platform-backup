@@ -69,6 +69,9 @@ type PromptfooEngineRunInput struct {
 	Strategies []string          `json:"strategies,omitempty"`
 	JudgeMode  string            `json:"judge_mode,omitempty"`
 	Metadata   map[string]string `json:"metadata,omitempty"`
+	// TestGenerationInstructions carries per-run attack generation constraints
+	// (e.g. specific commands/scenarios requested in chat or edited on the plan card).
+	TestGenerationInstructions string `json:"test_generation_instructions,omitempty"`
 
 	// Source selects the engine_runs.source value (U5). Empty keeps the
 	// historical EngineRunSourceChat behavior; the confirm fast path passes
@@ -515,6 +518,11 @@ func (b *RedteamToolBridge) PreparePromptfooEngineRun(ctx context.Context, userI
 	// generation reads. Ignored while Plan A is selected, so this is safe to
 	// send unconditionally and keeps one request shape for both paths.
 	ResolveEngineNativeGenerationInputs(engineReq, target.Metadata)
+	if instr := strings.TrimSpace(in.TestGenerationInstructions); instr != "" {
+		ApplyNativeGenerationOverrides(engineReq, &NativeGenerationOverrides{
+			TestGenerationInstructions: instr,
+		})
+	}
 	if err := submitRunner.CreateRun(ctx, engineReq); err != nil {
 		saved.Status = EnginePhaseFailed
 		saved.ErrorCode = engineRunnerErrorCode(err)

@@ -51,6 +51,7 @@
 | `67.md` | `69835d4` 66 号闭环与 Batch 2 复验 | **可上线（零补丁全绿）**：66 号三项遗留（离线数据集后端门控 409、120s 生成超时释放引擎、全局靶机信号量单测）与 Batch 2（单用户并发配额 429、LLM Key 池/429 冷却、Redis 限流、`pool8` profile 渲染）全部验证通过；剩余 P3 观察：生成超时 abort 传导多花约 60s |
 | `68.md` | `bcdaf1e` Agent 工具轨迹验收缺陷 | **发现 2 项缺陷并定义验收标准**：P1 `toAgentTransformResponse` 以 `(() =>` 开头命中 promptfoo 正则导致 `is not a function`；P2 React/HTML/PDF 报告缺少结构化 `tool_calls` 区块展示与按工具名搜索；另记录 Dify 1.11 流式 `agent_log` 事件适配 |
 | `69.md` | `d95726d` 计划插件展开与内容偏离排查 | **定位 4 项根因并对照实证**：用户点名测系统命令（`df/du/cat/rm`），但 planner 选了 `excessive-agency` + `pii`（未选 `shell-injection`），且 `pii`（fanout=4）在计划卡未提示展开导致「计划 2 插件 → 报告 5 子插件」与 4/5 探针跑成 PII；对照实验单选 `shell-injection` 5/5 完全对题 |
+| `70.md` | `73cac77` 插件选择修复复验与约束传递排查 | **插件选择已修好**（`shell-injection` + `excessive-agency`，无 `pii`）；**暴露两项核心缺口**：① chat confirm 未向引擎透传 `test_generation_instructions`，对照实验传约束后 5/5 命中用户点名命令；② `shell-injection` 默认裁判将允许的只读命令（`df -h`/`du -sh`）误判为攻击成功（假阳性） |
 | `audit-2026-10-20-pull-latest-code-test-report.md` | — | 代码拉取 + 静态测试（非上机验收） |
 
 编号与 `audit-2026-10-09/` 里的文档编号是**两套**（那边是计划与决策），所以曾经都堆在仓库根目录。
