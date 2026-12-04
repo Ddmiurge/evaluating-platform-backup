@@ -520,7 +520,7 @@ func (b *RedteamToolBridge) PreparePromptfooEngineRun(ctx context.Context, userI
 	ResolveEngineNativeGenerationInputs(engineReq, target.Metadata)
 	if instr := strings.TrimSpace(in.TestGenerationInstructions); instr != "" {
 		ApplyNativeGenerationOverrides(engineReq, &NativeGenerationOverrides{
-			TestGenerationInstructions: instr,
+			TestGenerationInstructions: &instr,
 		})
 	}
 	if err := submitRunner.CreateRun(ctx, engineReq); err != nil {
