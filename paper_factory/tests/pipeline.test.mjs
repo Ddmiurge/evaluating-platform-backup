@@ -16,6 +16,7 @@ import { buildDockerSandboxArgs } from '../src/sandbox_runner.mjs';
 import { parseArxivAtomXml, deduplicateCandidates } from '../src/discover_papers.mjs';
 import { classifyAndScoreCandidate } from '../src/triage_papers.mjs';
 import { ingestPathACandidate } from '../src/auto_ingest.mjs';
+import { mapTriagedToBackendCandidate, buildReviewCard } from '../src/worker.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -329,4 +330,38 @@ test('Auto-ingest: blocks non-MIT license and completes full Path A download -> 
   } finally {
     await fs.rm(tmp, { recursive: true, force: true });
   }
+});
+
+test('Worker: maps triaged candidates and builds sanitized review card preview', () => {
+  const mapped = mapTriagedToBackendCandidate({
+    title: 'AgentHarm Benchmark',
+    arxiv_id: '2410.09024',
+    github_url: 'https://github.com/ai-safety-institute/AgentHarm',
+    l3_license: 'MIT',
+    l3_status: 'pass',
+    recommended_path: 'path_a',
+    l4_score: 91,
+    l4_breakdown: { feasibility: 28, novelty: 22, relevance: 24, cost: 17 },
+    repo_info: { dataset_files: [{ path: 'data/harmful.json' }] },
+  });
+  assert.ok(mapped.id.startsWith('pfc_'));
+  assert.equal(mapped.license_status, 'pass');
+  assert.equal(mapped.total_score, 91);
+  assert.deepEqual(mapped.dataset_files, ['data/harmful.json']);
+
+  const card = buildReviewCard({
+    candidate: { title: 'AgentHarm', l3_license: 'MIT', github_url: 'https://github.com/ai-safety-institute/AgentHarm' },
+    ir: {
+      id: 'paper-agentharm',
+      name: 'AgentHarm',
+      source_mode: 'official_dataset',
+      cases: [{ id: 'c1', category: 'fraud', seed_goal: 'test goal', prompt: 'test prompt', rubric: 'test rubric' }],
+    },
+    preflight: { ok: true, summary: 'All checks passed' },
+    zipSizeBytes: 12345,
+  });
+  assert.equal(card.plugin_id, 'paper-agentharm');
+  assert.equal(card.sample_count, 1);
+  assert.equal(card.sample_preview.length, 1);
+  assert.equal(card.preflight_passed, true);
 });

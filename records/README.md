@@ -54,6 +54,7 @@
 | `70.md` | `73cac77` 插件选择修复复验与约束传递排查 | **插件选择已修好**（`shell-injection` + `excessive-agency`，无 `pii`）；**暴露两项核心缺口**：① chat confirm 未向引擎透传 `test_generation_instructions`，对照实验传约束后 5/5 命中用户点名命令；② `shell-injection` 默认裁判将允许的只读命令（`df -h`/`du -sh`）误判为攻击成功（假阳性） |
 | `72.md` | `fc75810` Paper Factory 与 P28 限制放宽构建部署 | **三镜像构建与健康检查全绿**：`backend`/`frontend`/`promptfoo-engine` 重建后均 healthy，P28 新上限（5MB/20MB/10mb）与「生成约束」UI 生效；发现上游 `promptfoo_engine_bridge.go:523` 指针编译错误（`&instr`）待补提交 |
 | `74.md` | `6bcce59` 端到端复验与 Planner 输出健壮性排查 | **生成约束透传 5/5 全中 + 权限感知裁判生效**（`plugin:shell-injection` 消除只读命令假阳性）；新发现 3 个 Planner 输出健壮性问题：解释+裸 JSON 未识别、`risk_types` 对象数组 409、Scheme B 回退取到「只输出 JSON」元指令 |
+| `75.md` | `46d2940` 报告 74 三项 Planner 健壮性修复闭环验收 | **全绿闭环**：三组端到端测试均 5/5 对题（`df/du/cat/rm` 全覆盖）、0 攻击成功、`plugin:shell-injection` 生效；追加「只输出 JSON」后回退不再污染探针，`risk_types` 对象数组旧卡片确认不再 409 |
 | `audit-2026-10-20-pull-latest-code-test-report.md` | — | 代码拉取 + 静态测试（非上机验收） |
 
 编号与 `audit-2026-10-09/` 里的文档编号是**两套**（那边是计划与决策），所以曾经都堆在仓库根目录。

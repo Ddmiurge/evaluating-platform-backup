@@ -177,6 +177,8 @@ services:
       # embed（逐字节等于挂载前行为）。读到畸形/缺失文件时 backend 拒绝启动——
       # 带着未知目录启动会把已烘焙 id 从 wizard 藏掉而引擎还留着（一个事实两个视图）。
       EMBEDDED_CATALOG_FILE: /app/embedded-catalog/embedded_plugins.json
+      # 论文插件工厂独立后厂 Worker 鉴权 Token（空值即关闭 Worker 接入，fail-closed）
+      PAPER_FACTORY_WORKER_TOKEN: "${PAPER_FACTORY_WORKER_TOKEN:-}"
     ports:
       - "8088:8080"
     volumes:

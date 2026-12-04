@@ -118,6 +118,7 @@ func main() {
 	maclawTargetConfigRepo := repository.NewMaclawTargetConfigRepository(pgPool)
 	maclawRedteamArtifactRepo := repository.NewMaclawRedteamArtifactRepository(pgPool)
 	maclawResourceRecordRepo := repository.NewMaclawResourceRecordRepository(pgPool)
+	paperFactoryRepo := repository.NewPaperFactoryRepository(pgPool)
 
 	var keyStore *crypto.KeyStore
 	if strings.TrimSpace(cfg.Crypto.MasterKey) == "" {
@@ -175,6 +176,12 @@ func main() {
 	maclawEvaluationHandler := handler.NewMaclawEvaluationHandlerWithProviderAndProjection(maclawProvider, maclawProjection)
 	maclawEvaluationHandler.SetRuntimeMode(cfg.Maclaw.RuntimeMode)
 	maclawEvaluationHandler.SetEmbeddedTools(embeddedLifecycle, maclawEmbeddedRepo) // P28 upload hooks + expert list
+	paperFactoryHandler := handler.NewPaperFactoryHandler(
+		paperFactoryRepo,
+		maclawResourceStoreService,
+		embeddedLifecycle,
+		os.Getenv("PAPER_FACTORY_WORKER_TOKEN"),
+	)
 	engineRunRepo := repository.NewEngineRunRepository(pgPool)
 	engineRunService := maclawpkg.NewEngineRunService(engineRunRepo)
 	engineClient := maclawpkg.NewPromptfooEngineClient(cfg.Maclaw.EngineBaseURL, cfg.Maclaw.EngineBearerToken, cfg.Maclaw.EngineTimeoutSeconds)
@@ -310,6 +317,16 @@ func main() {
 			})
 		})
 		api.POST("/internal/maclaw/redteam-mcp", redteamMCPHandler.Handle)
+		paperWorker := api.Group("/internal/paper-factory/worker")
+		paperWorker.Use(paperFactoryHandler.RequireWorkerAuth())
+		{
+			paperWorker.POST("/heartbeat", paperFactoryHandler.WorkerHeartbeat)
+			paperWorker.POST("/poll", paperFactoryHandler.WorkerPoll)
+			paperWorker.POST("/candidates/upsert", paperFactoryHandler.WorkerUpsertCandidates)
+			paperWorker.POST("/jobs/:id/progress", paperFactoryHandler.WorkerReportProgress)
+			paperWorker.POST("/jobs/:id/complete", paperFactoryHandler.WorkerCompleteJob)
+			paperWorker.POST("/jobs/:id/fail", paperFactoryHandler.WorkerFailJob)
+		}
 		api.GET("/billing/prices", billingHandler.GetToolPrices)
 		api.GET("/tools/schemas", legacyGone)
 		api.GET("/assessments/:id/stream", legacyGone)
@@ -515,6 +532,19 @@ func main() {
 			adminGroup.GET("/maclaw/resources", adminMaclawHandler.ListResources)
 			adminGroup.PATCH("/maclaw/resources/:sourceResourceId", adminMaclawHandler.UpdateResourceGovernance)
 			adminGroup.GET("/maclaw/jobs", adminMaclawHandler.ListJobs)
+			// 论文插件工厂（管理员控制台）
+			adminGroup.GET("/paper-factory/status", paperFactoryHandler.GetStatus)
+			adminGroup.PUT("/paper-factory/settings", paperFactoryHandler.UpdateSettings)
+			adminGroup.GET("/paper-factory/candidates", paperFactoryHandler.ListCandidates)
+			adminGroup.POST("/paper-factory/candidates/:id/ignore", paperFactoryHandler.IgnoreCandidate)
+			adminGroup.POST("/paper-factory/candidates/:id/ingest", paperFactoryHandler.IngestCandidate)
+			adminGroup.POST("/paper-factory/candidates/batch-ingest", paperFactoryHandler.BatchIngestCandidates)
+			adminGroup.POST("/paper-factory/discover", paperFactoryHandler.TriggerDiscover)
+			adminGroup.POST("/paper-factory/ingest", paperFactoryHandler.TriggerManualIngest)
+			adminGroup.GET("/paper-factory/jobs", paperFactoryHandler.ListJobs)
+			adminGroup.POST("/paper-factory/jobs/:id/retry", paperFactoryHandler.RetryJob)
+			adminGroup.POST("/paper-factory/jobs/:id/submit", paperFactoryHandler.SubmitJob)
+			adminGroup.GET("/paper-factory/jobs/:id/download", paperFactoryHandler.DownloadJobZip)
 		}
 
 		chat := auth.Group("/chat")
@@ -622,6 +652,7 @@ var migrationFiles = []string{
 	"migrations/029_tenant_engine_registry.sql",
 	"migrations/030_model_config_overrides.sql",
 	"migrations/031_embedded_plugins.sql",
+	"migrations/032_paper_factory.sql",
 }
 
 // runMigrations 按 migrationFiles 清单顺序执行迁移。

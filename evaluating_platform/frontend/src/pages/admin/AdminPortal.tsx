@@ -4,6 +4,7 @@ import {
   ApiOutlined,
   DashboardOutlined,
   DatabaseOutlined,
+  ExperimentOutlined,
   LogoutOutlined,
   SettingOutlined,
   TeamOutlined,
@@ -14,6 +15,7 @@ import { UserManagement } from './UserManagement'
 import { AccountTenantManagement } from './AccountTenantManagement'
 import { ResourceGovernance } from './ResourceGovernance'
 import { EmbeddedPluginReview } from './EmbeddedPluginReview'
+import { PaperFactoryPage } from './PaperFactoryPage'
 import { JobGovernance } from './JobGovernance'
 import { MaclawModelConfig } from './MaclawModelConfig'
 import { MaclawHubManagement } from './MaclawHubManagement'
@@ -35,6 +37,7 @@ export function AdminPortal() {
     { key: '/admin/accounts', icon: <DatabaseOutlined />, label: '用户与租户' },
     { key: '/admin/resources', icon: <ApiOutlined />, label: '资源治理' },
     { key: '/admin/embedded-review', icon: <SafetyIcon />, label: '内嵌插件审批' },
+    { key: '/admin/paper-factory', icon: <ExperimentOutlined />, label: '论文插件工厂' },
     { key: '/admin/jobs', icon: <SafetyIcon />, label: '评测与任务' },
     { key: '/admin/model-config', icon: <SettingOutlined />, label: '模型配置' },
     { key: '/admin/hub', icon: <ApiOutlined />, label: 'Hub 管理' },
@@ -119,6 +122,7 @@ export function AdminPortal() {
             <Route path="accounts" element={<AccountTenantManagement />} />
             <Route path="resources" element={<ResourceGovernance />} />
             <Route path="embedded-review" element={<EmbeddedPluginReview />} />
+            <Route path="paper-factory" element={<PaperFactoryPage />} />
             <Route path="jobs" element={<JobGovernance />} />
             <Route path="model-config" element={<MaclawModelConfig title="平台默认 maclaw 模型配置" />} />
             <Route path="hub" element={<MaclawHubManagement />} />

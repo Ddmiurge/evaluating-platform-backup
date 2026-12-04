@@ -26,6 +26,7 @@ import { generateSeedIntents } from './generate_seed_intents.mjs';
 import { runDiscover } from './discover_papers.mjs';
 import { runTriage } from './triage_papers.mjs';
 import { resolveCandidateFromUrl, ingestPathACandidate } from './auto_ingest.mjs';
+import { runWorkerLoop } from './worker.mjs';
 import fs from 'node:fs/promises';
 
 const execFileAsync = promisify(execFile);
@@ -36,7 +37,7 @@ function parseCli(argv) {
   const flags = {};
   for (let i = 3; i < argv.length; i++) {
     const token = argv[i];
-    if (['--build', '--canary', '--upload', '--no-github', '--use-llm'].includes(token)) {
+    if (['--build', '--canary', '--upload', '--no-github', '--use-llm', '--once'].includes(token)) {
       flags[token.slice(2)] = true;
     } else if (token.startsWith('--') && i + 1 < argv.length) {
       flags[token.slice(2)] = argv[++i];
@@ -223,6 +224,15 @@ if (cmd === 'discover') {
     { env: process.env },
   );
   console.log(stdout);
+} else if (cmd === 'worker') {
+  await runWorkerLoop({
+    baseUrl: flags['base-url'] || process.env.PLATFORM_BASE_URL || 'http://127.0.0.1:8088',
+    token: flags.token || process.env.PAPER_FACTORY_WORKER_TOKEN || '',
+    workerId: flags['worker-id'] || process.env.PAPER_FACTORY_WORKER_ID,
+    workDir: flags['work-dir'] ? path.resolve(flags['work-dir']) : undefined,
+    pollIntervalMs: flags.interval ? Number(flags.interval) * 1000 : 5000,
+    once: Boolean(flags.once),
+  });
 } else {
   console.error(`Unknown command: ${cmd}`);
   usage();
